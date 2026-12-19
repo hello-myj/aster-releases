@@ -123,3 +123,42 @@ The public source descriptor resolved to `obs-20261122-hifi0427`. Its extended F
 The public channel now points to `obs-20261122-store033`. All three first-boot profiles install Store 0.3.3. Devices that completed setup keep their installed Store until it is updated. The OSPTEK and FAKE POD RISC-V package is 188,624 bytes (SHA-256 `381b83196a8b39314422df54bd8e70e7b3bb368a10e3464e8002b1f776a95d0a`). The lckfb Xtensa package is 178,188 bytes (SHA-256 `4bcb633820d0097ef1f3330caef934cb113640c13a0557d905bd0efaf2e8c064`).
 
 Anonymous HTTPS downloads confirmed each package's ID, version, AOT target, full digest and HTTP 206 byte ranges. Each board retains the same ten system fonts and catalog app releases. The extended FAKE POD catalog lists two apps, including Aster Music 0.4.27. OSPTEK lists eight and lckfb six. [Public channel](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source.json) · [Snapshot checksums](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261122-store033/SHA256SUMS)
+
+## Store 0.3.5 and ABI-specific catalogs, 2026-12-20
+
+The [OBS descriptor](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source.json) was switched from `obs-20261203-system-fonts` to [obs-20261220-store035](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-store035/SHA256SUMS). The snapshot has 1,151 objects. All ten CPFont files keep their previous bytes and hashes. Resource version 1.2.1 identifies the updated bootstrap including Store 0.3.5. [Application source](https://github.com/hello-myj/aster-apps/tree/beb55db04cc4aa9bf901e2cc58f9b94941e9fb78) includes the Store, app manifests, packaging scripts and the [LAN room server](https://github.com/hello-myj/aster-apps/tree/beb55db04cc4aa9bf901e2cc58f9b94941e9fb78/GoldMinerParty/server).
+
+| Device | Base | Legacy extended | Store 0.3.5 with firmware 4.7 |
+| --- | ---: | ---: | ---: |
+| OSPTEK P4C5 | 8 | 9 | 18 |
+| LCKFB S3 | 6 | 6 | 7 |
+| FAKE POD NANO PRO | 1 | 2 | 5 |
+
+- Updated Store 0.3.5, Xiangqi 0.2.2, TouchTest 1.0.2, Aster Music 0.4.29 and PAL 0.13.1 (P4) / 0.12.4 (S3). The S3 package retains its own engine and memory settings.
+- Added NovelReader, VoiceRecorder, TidalRecords, GoldMinerParty, Freedoom, GraphicsBench, ChromaNightwalk, ChromaRush and ChromaImpact. Large payloads are separate resources. Multiplayer requires the LAN server.
+- The original 4.5.0 firmware rejects Store self-replacement. Install a matching compatible Store over serial or upgrade the firmware first. Store versions before 0.3.4 have no self-update menu. Existing healthy cards keep their installed Store.
+- Store 0.3.5 reads ordered `catalog_views` on the first base page. It chooses the first matching minimum ABI and capability mask. Each view retains the base applications. Clients that do not recognize this field continue to use the base and extended pages. The new private-memory RV32 packages require 4.7. The Store and legacy-visible RV32 builds still use threaded shared-memory AOT.
+
+### Reproduce and verify
+
+Keep an intact local copy of the previous immutable snapshot including its SHA256SUMS. Use a fresh output directory and a new snapshot tag. Check out the matching SDK, firmware and applications next to this repository.
+
+1. Build the two Store variants with `AppStore/tools/build.py --sdk <4.5.0-sdk> --target <riscv-or-xtensa>` and Xiangqi with that compatible SDK. Use the new Store's default OBS URL. For this publication, `tools/refresh-store-metadata.py` in aster-apps repacks the five pinned original packages. Keep all unchanged game packages and their matching resources.
+2. From aster-apps, prepare game assets per project, then run `python tools/build-store-variants.py` with SDK 4.7. The script accepts `ASTER_WAMRC_RISCV` and `ASTER_WAMRC_XTENSA`. Check the manifest, icon, supported boards, AOT and resource hashes.
+3. From this repository, use the commands below. Set `STORE_DIST` to the compatible Store dist directory containing both target directories. Set `ASTER_SIM_ROOT` to the simulator 1.2.0 source with Node dependencies installed. For a new publication revise the test expectations, program IDs and previous versions as appropriate.
+
+```sh
+python ../aster-apps/tools/prepare-publication.py --catalog publication.json --skip-build \
+  --store-dist "$STORE_DIST" --resource-version 1.2.1 --origin https://aster-releases.obs.cn-south-1.myhuaweicloud.com \
+  --tag "$TAG" --output "build/$TAG"
+python tools/market_views.py "build/$TAG" "build/$PREVIOUS"
+node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" local
+python tools/publish_market.py stage "build/$TAG" "build/$PREVIOUS" --credentials-file "$OBS_CSV"
+node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" stage
+python tools/publish_market.py activate "build/$TAG" "build/$PREVIOUS" --credentials-file "$OBS_CSV"
+node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" live
+```
+
+Include corresponding sources and notices before staging and refresh SHA256SUMS if any file changes. Stage copies unchanged objects on OBS and verifies each published file anonymously before writing the completion marker. Check the staged channel before activation. Activation checks the root still matches the previous snapshot. Keep the prior snapshot for rollback.
+
+The three board profiles passed old-client, old-ABI, Store self-update, pagination, update and new-install tests against the public source. The tests use real Store WASM and simulated devices. On P4C5, a temporary build with automated taps used the Store download and install paths for Reader 0.1.8 and TouchTest 1.0.1 to 1.0.2. The test app was uninstalled. Store 0.3.5 was installed over serial and the three installed applications were started using AOT. S3 and FAKE POD checks were simulated.

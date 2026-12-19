@@ -38,13 +38,17 @@ For local export, use `aster-apps/tools/prepare-publication.py`; uploading uses
 `aster-sdk/tools/aster.py distribute publish` with an operator `gh` login. Devices
 never use the GitHub REST API or embed a token.
 
-[publication.json](publication.json) selects nine APPS projects for OBS. The OBS first-boot profiles currently install Store 0.3.3 separately. The device then sees the newest compatible version for its board, architecture, ABI, capabilities and screen.
+[publication.json](publication.json) selects 18 applications for the OBS market. The [December 20 release](docs/obs-distribution.md#store-035-and-abi-specific-catalogs-2026-12-20) installs Store 0.3.5 separately. With the 4.7 firmware and Store 0.3.5, the full catalogs are:
 
-- **OSPTEK P4C5**, `osptek-p4-st7102`, 480×480, RISC-V — TouchTest, GoldMiner, OutRun, PixelWheels, PAL, Xiangqi, OpenOMF and OpenTyrian.
-- **LCKFB ESP32-S3**, `aster.esp32s3.lckfb`, 240×320, Xtensa — TouchTest, GoldMiner, OutRun, PixelWheels, PAL and Xiangqi.
-- **FAKE POD NANO PRO**, `fakepod-s31`, 460×460, RISC-V — TouchTest and Aster Music. The player requires firmware ABI 4.5, the media-player capability and an extended-catalog Store client.
+| Device | Apps | Included |
+| --- | ---: | --- |
+| OSPTEK P4C5 | 18 | All projects in the publication list |
+| LCKFB ESP32-S3 | 7 | TouchTest, GoldMiner, GoldMinerParty, OutRun, PixelWheels, PAL, Xiangqi |
+| FAKE POD NANO PRO | 5 | TouchTest, HiFiPlayer, NovelReader, VoiceRecorder, TidalRecords |
 
-Build the app variants and their resources before exporting the full OBS snapshot. The GitHub mirror workflow selects TouchTest and prepares bootstrap files for all three boards. A source update here and a change to the live OBS channel are separate operations. See [OBS distribution](docs/obs-distribution.md) for the publication procedure and dated snapshots.
+The base and extended catalogs remain available to older clients. Updating the firmware alone does not replace an installed Store. Store 0.3.4 can check for an update in Settings on firmware that supports self-installation. Earlier clients and the original 4.5.0 firmware require a serial Store upgrade or compatible firmware.
+
+For OBS use the staged [market instructions](docs/obs-distribution.md#store-035-and-abi-specific-catalogs-2026-12-20). The separate GitHub mirror workflow publishes only TouchTest. Its 1,000-asset limit is below the size of this market snapshot.
 
 ## Limits and licensing
 
