@@ -29,6 +29,10 @@ Public assets contain no Wi-Fi credentials, personal tokens or device identifier
 ## Publish
 
 Open Actions → **Publish static Aster distribution** → **Run workflow**.
+The GitHub mirror defaults to the SDK 4.5.0 commit for compatibility with older
+RV32 loaders. Leave `sdk_ref` blank to use this default. CI uses a mock OBS
+client for its tests. Only the separate OBS activation command switches the
+device channel.
 The workflow builds and verifies the RISC-V and Xtensa packages, exports static JSON and
 content-addressed payloads, uploads a draft, then publishes it as the latest release.
 If building/uploading fails, the prior latest release stays available. A rerun uses

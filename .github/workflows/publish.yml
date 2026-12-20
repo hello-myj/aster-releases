@@ -8,9 +8,8 @@ on:
   workflow_dispatch:
     inputs:
       sdk_ref:
-        description: SDK branch or commit
-        default: main
-        required: true
+        description: Optional SDK ref override for the legacy-compatible GitHub mirror
+        required: false
       apps_ref:
         description: APPS branch or commit
         default: main
@@ -29,7 +28,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hello-myj/aster-sdk
-          ref: ${{ inputs.sdk_ref || 'main' }}
+          # sdk-v4.5.0 emits the shared-memory RV32 AOT accepted by older loaders.
+          ref: ${{ inputs.sdk_ref || '1754ad6afeee86b17c0ac90a6f987df7eb953531' }}
           path: build/aster-sdk
       - uses: actions/checkout@v4
         with:
@@ -49,6 +49,10 @@ jobs:
           python -m pip install -r build/aster-sdk/requirements.txt
           chmod +x build/aster-sdk/toolchain/wamrc build/aster-sdk/toolchain/binaryen/bin/wasm-opt
           chmod +x build/aster-sdk/toolchain/wasi-sdk-24.0-x86_64-linux/bin/*
+      - name: Test catalog compatibility and publication safeguards with a mock OBS client
+        env:
+          ASTER_SDK: ${{ github.workspace }}/build/aster-sdk
+        run: python -m unittest discover -s tests -v
       - name: Select immutable release tag
         run: echo "ASTER_TAG=public-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
       - name: Build, verify and export three board profiles

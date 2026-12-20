@@ -1,12 +1,14 @@
 """Create ABI-specific catalog pages without changing legacy Store selectors."""
 import argparse
 import json
+import os
 from pathlib import Path
 import struct
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT.parent / 'aster-sdk/tools'))
+SDK = Path(os.environ.get('ASTER_SDK', ROOT.parent / 'aster-sdk'))
+sys.path.insert(0, str(SDK / 'tools'))
 from aster_board import API
 from setup_server import digest_file, encode
 from static_distribution import validate_export
