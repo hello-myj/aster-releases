@@ -29,10 +29,8 @@ Public assets contain no Wi-Fi credentials, personal tokens or device identifier
 ## Publish
 
 Open Actions → **Publish static Aster distribution** → **Run workflow**.
-The GitHub mirror defaults to the SDK 4.5.0 commit for compatibility with older
-RV32 loaders. Leave `sdk_ref` blank to use this default. CI uses a mock OBS
-client for its tests. Only the separate OBS activation command switches the
-device channel.
+The GitHub mirror uses SDK 4.7.0. It verifies the Linux release archive and both AOT backends against the pinned SDK before building. CI uses a mock OBS client for tests. Only the separate OBS activation command switches the device channel.
+
 The workflow builds and verifies the RISC-V and Xtensa packages, exports static JSON and
 content-addressed payloads, uploads a draft, then publishes it as the latest release.
 If building/uploading fails, the prior latest release stays available. A rerun uses
@@ -42,7 +40,7 @@ For local export, use `aster-apps/tools/prepare-publication.py`; uploading uses
 `aster-sdk/tools/aster.py distribute publish` with an operator `gh` login. Devices
 never use the GitHub REST API or embed a token.
 
-[publication.json](publication.json) selects 18 applications for the OBS market. The [December 20 release](docs/obs-distribution.md#store-035-and-abi-specific-catalogs-2026-12-20) installs Store 0.3.5 separately. With the 4.7 firmware and Store 0.3.5, the full catalogs are:
+[publication.json](publication.json) selects 18 applications for the OBS market. The [December 20 release](docs/obs-distribution.md#store-036-and-sdk-470) installs Store 0.3.6 separately. With the 4.7 firmware and Store 0.3.6, the full catalogs are:
 
 | Device | Apps | Included |
 | --- | ---: | --- |
@@ -50,9 +48,9 @@ never use the GitHub REST API or embed a token.
 | LCKFB ESP32-S3 | 7 | TouchTest, GoldMiner, GoldMinerParty, OutRun, PixelWheels, PAL, Xiangqi |
 | FAKE POD NANO PRO | 5 | TouchTest, HiFiPlayer, NovelReader, VoiceRecorder, TidalRecords |
 
-The base and extended catalogs remain available to older clients. Updating the firmware alone does not replace an installed Store. Store 0.3.4 can check for an update in Settings on firmware that supports self-installation. Earlier clients and the original 4.5.0 firmware require a serial Store upgrade or compatible firmware.
+The current Store and applications require firmware ABI 4.7. Upgrade firmware first. On firmware 4.7, open Settings in Store 0.3.4 or 0.3.5 and check for Store updates. Updating firmware alone does not replace an installed Store.
 
-For OBS use the staged [market instructions](docs/obs-distribution.md#store-035-and-abi-specific-catalogs-2026-12-20). The separate GitHub mirror workflow publishes only TouchTest. Its 1,000-asset limit is below the size of this market snapshot.
+For OBS use the staged [market instructions](docs/obs-distribution.md#store-036-and-sdk-470). The separate GitHub mirror workflow publishes only TouchTest. Its 1,000-asset limit is below the size of this market snapshot.
 
 ## Limits and licensing
 

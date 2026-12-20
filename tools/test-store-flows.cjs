@@ -65,28 +65,19 @@ async function test(profile,action){
   const id=board+'-'+target;
   const [width,height]=target==='xtensa'?[240,320]:[profile.display.width,profile.display.height];
   const old=store(oldDir,id), recent=store(folder,id);
-  const previous=action==='self'||action==='legacy';
+  const previous=action==='self';
   const list=catalog(folder,id,'v47-');
   const s3=target==='xtensa';
   const want=action==='add'?(s3?'aster.goldminer.party':'aster.reader'):'aster.touchtest';
   const index=list.findIndex(i=>i.id===want);
   assert(index>=0&&index<3);
   const installed=[previous?old:recent];
-  if(action==='update')installed.push(program(oldDir,catalog(oldDir,id,'').find(i=>i.id===want)));
+  if(action==='update')installed.push(program(oldDir,catalog(oldDir,id,'v47-').find(i=>i.id===want)));
   const host=new Host(installed[0],{width,height,network:true,networkCA:'../aster-firmware/config/certificates/roots.pem',storageBytes:128<<20,
     deviceProfile:{board,arch:s3?1:3,platform:'desktop'},catalog:installed,
     memoryStorage:new MemoryFS(),rgb565Frames:true});
   const requests=[];
   for(const f of profile.capabilities)host.features.add(bits[f]);
-  if(action==='legacy'||action==='old-abi'){
-    if(board==='osptek-p4-st7102')host.features.delete(bits['media-player']);
-    const imports=host.imports.bind(host);
-    host.imports=()=>{
-      const a=imports(), info=a.aster_system_get_info;
-      a.aster_system_get_info=(p,n)=>{const rc=info(p,n);if(!rc)host.u32(p+8,0x040500);return rc;};
-      return a;
-    };
-  }
   const original=host.http.text.bind(host.http);
   host.http.text=(...args)=>{
     const v=original(...args);
@@ -102,11 +93,7 @@ async function test(profile,action){
     host.start();
     await until(host,()=>logged('STORE page current=1'));
     const pages=requests.filter(s=>s.startsWith('catalog-'));
-    if(action==='legacy'||action==='old-abi'){
-      // S3 has a compatible Xtensa multiplayer package with no private RV32 memory.
-      assert.equal(pages.some(n=>n.startsWith('catalog-v')),s3 && action==='old-abi');
-      assert.equal(pages.some(n=>n.startsWith('catalog-extended-')),board==='fakepod-s31');
-    }else if(action==='self'){
+    if(action==='self'){
       tap(host,32,height-30);tap(host,width-45,14);
       await until(host,()=>logged('available=1'));
       tap(host,width-50,height-30);
@@ -149,6 +136,6 @@ async function test(profile,action){
     return;
   }
   const board=read('../aster-sdk/hardware/'+process.argv[5]+'.json');
-  for(const action of ['legacy','old-abi','self','browse','update','add'])
+  for(const action of ['self','browse','update','add'])
     await test(board,action);
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

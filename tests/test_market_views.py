@@ -1,3 +1,4 @@
+import json
 import struct
 import sys
 import tempfile
@@ -5,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from market_views import check_legacy, selectors, tokens
+from market_views import check_aot, selectors, tokens
 
 
 class CatalogCompatibility(unittest.TestCase):
@@ -31,20 +32,24 @@ class CatalogCompatibility(unittest.TestCase):
         self.assertEqual(select(0x40700, media | mic | screen), ['touch', 'music', 'record', 'reader'])
         self.assertEqual(select(0x40300, media | mic | screen), ['touch'])
 
-    def test_bootstrap_rv32_rejects_private_memory_and_non_threaded_builds(self):
+    def test_rv32_requires_private_memory_watchdog_and_correct_target(self):
         with tempfile.TemporaryDirectory() as tmp:
             package = Path(tmp) / 'store.ast'
-            for flags, threaded, target, limit in [(3,4,2,128), (1,4,2,128),
-                                                      (3,0,2,128), (3,4,1,128), (3,4,2,129)]:
+            manifest = json.dumps(dict(abi={'min':'4.7','target':'4.7.0'}, target_id='riscv')).encode()
+            for flags, threaded, target, watchdog in [(1,4,2,128), (3,4,2,128), (1,0,2,128),
+                                                        (1,4,1,128), (1,4,2,0)]:
                 aot = b'\0aot' + struct.pack('<I',6)
-                aot += struct.pack('<II4x12xI4x',0,24,threaded)
-                aot += struct.pack('<8I',1,24,0,1,flags,65536,24,limit)
-                package.write_bytes(bytes(28) + struct.pack('<III',64,len(aot),target) + bytes(24) + aot)
-                if (flags, threaded, target, limit) == (3,4,2,128):
-                    check_legacy(package, 'riscv')
+                aot += struct.pack('<II16xI3xB',0,24,threaded,watchdog)
+                aot += struct.pack('<8I',1,24,0,1,flags,65536,24,512)
+                header = bytearray(64)
+                struct.pack_into('<II',header,12,64,len(manifest))
+                struct.pack_into('<III',header,28,64+len(manifest),len(aot),target)
+                package.write_bytes(header + manifest + aot)
+                if (flags, threaded, target, watchdog) == (1,4,2,128):
+                    check_aot(package, 'riscv')
                 else:
                     with self.assertRaises(ValueError):
-                        check_legacy(package, 'riscv')
+                        check_aot(package, 'riscv')
 
     def test_token_budget_includes_object_keys(self):
         self.assertEqual(tokens({'items': [{'id': 'a'}]}), 6)

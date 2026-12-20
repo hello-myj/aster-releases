@@ -1,4 +1,4 @@
-"""Create ABI-specific catalog pages without changing legacy Store selectors."""
+"""Build capability views and verify the SDK 4.7 distribution."""
 import argparse
 import json
 import os
@@ -56,31 +56,35 @@ def pages(folder, board, prefix=''):
     raise ValueError('Too many pages')
 
 
-def check_legacy(path, target):
-    """Legacy RISC-V runtimes require threaded shared WAMR v6 with a fixed cap."""
+def check_aot(path, target):
+    """Check SDK 4.7 ABI, native target and private RV32 memory with watchdog polls."""
     data = path.read_bytes()
+    start, length = struct.unpack_from('<II', data, 12)
+    manifest = json.loads(data[start:start + length])
+    if manifest['abi'] != {'min': '4.7', 'target': '4.7.0'} or manifest['target_id'] != target:
+        raise ValueError(f'Expected an ABI 4.7 package for {target}: {path}')
     off, size, machine = struct.unpack_from('<III', data, 28)
     aot = data[off:off + size]
     if not size or len(aot) != size or machine != {'riscv': 2, 'xtensa': 1}[target]:
         raise ValueError(f'Missing native code for {target}: {path}')
+    if aot[:8] != b'\x00aot\x06\x00\x00\x00':
+        raise ValueError('Unsupported AOT format')
     if target == 'xtensa':
         return
-    if aot[:8] != b'\x00aot\x06\x00\x00\x00':
-        raise ValueError('Unsupported RV32 AOT format')
     pos, threaded = 8, False
     while pos + 8 <= size:
         kind, length = struct.unpack_from('<II', aot, pos)
         body = aot[pos + 8:pos + 8 + length]
         if kind == 0:
-            threaded = bool(struct.unpack_from('<I', body, 16)[0] & 4)
+            threaded = bool(struct.unpack_from('<I', body, 16)[0] & 4) and bool(body[23] & 0x80)
         if kind == 1:
             imports, count, flags, unit, initial, maximum = struct.unpack_from('<6I', body)
-            if (threaded and not imports and count == 1 and flags == 3
-                    and 0 < initial <= maximum and 0 < unit * maximum <= 8388608):
+            if (threaded and not imports and count == 1 and flags == 1
+                    and 0 < initial <= maximum and 0 < unit * maximum <= 0xffffffff):
                 return
             break
         pos += 8 + ((length + 3) & ~3)
-    raise ValueError(f'Incompatible with legacy RV32 loader: {path}')
+    raise ValueError(f'Missing private-memory RV32 watchdog: {path}')
 
 
 def selectors(baseline, additions):
@@ -102,6 +106,27 @@ def selectors(baseline, additions):
     return sorted(result.values(), key=lambda v: (-len(v[2]), -v[0], v[1]))
 
 
+def verify_current(folder):
+    for board in BOARDS:
+        plan = read(folder / f'setup-{board}.json')
+        if plan['abi_min'] != 0x40700:
+            raise ValueError('Unexpected Store ABI')
+        store = read(folder / f"setup-{plan['release']}-10.json")
+        check_aot(folder / store['url'], plan['target'])
+        entries = {}
+        for page in folder.glob(f'catalog-*{board}-*.json'):
+            for app in read(page)['items']:
+                if number(app['abi_min']) != 0x40700:
+                    raise ValueError('Unexpected catalog ABI')
+                entries[app['release']] = app
+        if not entries:
+            raise ValueError(f'Empty catalog for {board}')
+        for key in entries:
+            package = read(folder / f'manifest-{key}-0.json')['files'][0]
+            check_aot(folder / ('blob-' + package['sha256']), plan['target'])
+        print(board, 'SDK 4.7 verified, apps:', len(entries))
+
+
 def finalize(folder, previous):
     for location in [folder, previous]:
         validate_export(location, REPO, location.name, ORIGIN)
@@ -113,31 +138,18 @@ def finalize(folder, previous):
         setup = setup_items(folder, plan)
         if len(setup) != 11 or setup[:10] != setup_items(previous, old_plan)[:10]:
             raise ValueError('Bootstrap font change refused')
-        check_legacy(folder / setup[10]['url'], plan['target'])
-        old = pages(previous, board)
-        extended = (previous / f'catalog-extended-{board}-0.json').exists()
-        prior = pages(previous, board, 'extended-') if extended else old
+        prior = pages(previous, board, 'v47-')
         current = pages(folder, board, 'extended-' if
                         (folder / f'catalog-extended-{board}-0.json').exists() else '')
         catalog = {a['id']: a for a in current}
-        legacy = [catalog[a['id']] for a in old]
-        existing = [catalog[a['id']] for a in prior]
-        added = [a for a in current if a not in existing]
-        for old_item, item in zip(prior, existing):
-            if (old_item['abi_min'] < item['abi_min'] or features(item) & ~features(old_item)
-                    or any(s not in item['screens'] for s in old_item['screens'])):
-                raise ValueError('Legacy requirement changed: ' + item['id'])
+        for old_item in prior:
+            item = catalog[old_item['id']]
             old_v, new_v = [tuple(map(int, x['version'].split('.'))) for x in (old_item, item)]
             if new_v < old_v or (new_v == old_v and old_item['release'] != item['release']):
                 raise ValueError('Version reversal or silent replacement: ' + item['id'])
-            pkg = read(folder / f"manifest-{item['release']}-0.json")['files'][0]
-            check_legacy(folder / ('blob-' + pkg['sha256']), plan['target'])
-        for item in added:
-            if plan['target'] == 'riscv' and number(item['abi_min']) < 0x40700:
-                pkg = read(folder / f"manifest-{item['release']}-0.json")['files'][0]
-                check_legacy(folder / ('blob-' + pkg['sha256']), 'riscv')
-        old_home = read(previous / f'catalog-{board}-0.json')
-        selector = {k: old_home[k] for k in ('extended_abi','extended_features') if k in old_home}
+        # The base page only needs capabilities already required by the Store.
+        baseline = [a for a in current if not features(a) & ~plan['features']]
+        more = [a for a in current if a not in baseline]
         for prefix in ('', 'extended-'):
             for file in folder.glob(f'catalog-{prefix}{board}-*.json'):
                 file.unlink()
@@ -152,13 +164,8 @@ def finalize(folder, previous):
                 if len(data) > 16383 or tokens(doc) > 768:
                     raise ValueError(f'Store JSON buffer exceeded: {board} {prefix} {page} {tokens(doc)}')
                 (folder / f'catalog-{prefix}{board}-{page}.json').write_bytes(data)
-        if extended:
-            write_pages('extended-', existing)
-        more = [a for a in current if a not in legacy]
         views = []
-        for idx,(abi,mask,items) in enumerate(selectors(legacy, more)):
-            if items == existing or not any(a in added for a in items):
-                continue
+        for idx, (abi, mask, items) in enumerate(selectors(baseline, more)):
             view_id = 47 if not views else 100 + idx
             views.append(dict(id=view_id, abi=abi, features=mask))
             order = ['aster.reader', 'aster.touchtest', 'aster.xiangqi', 'aster.goldminer.party']
@@ -166,8 +173,9 @@ def finalize(folder, previous):
             write_pages(f'v{view_id}-', items)
         if not views or len(pages(folder, board, 'v47-')) != len(current):
             raise ValueError('Missing full view for ' + board)
-        write_pages('', legacy, dict(selector, catalog_views=views))
-        print(board, 'legacy',len(legacy),'extended',len(existing),'latest',len(current),'views',len(views))
+        write_pages('', baseline, dict(catalog_views=views))
+        print(board, 'base', len(baseline), 'latest', len(current), 'views', len(views))
+    verify_current(folder)
     checksums = ''.join(f'{digest_file(p)}  {p.name}\n' for p in sorted(folder.iterdir())
                         if p.name != 'SHA256SUMS')
     (folder/'SHA256SUMS').write_bytes(checksums.encode())
@@ -177,6 +185,12 @@ def finalize(folder, previous):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('folder', type=Path)
-    p.add_argument('previous', type=Path)
+    p.add_argument('previous', type=Path, nargs='?')
+    p.add_argument('--verify-only', action='store_true')
     args = p.parse_args()
-    finalize(args.folder, args.previous)
+    if args.verify_only:
+        verify_current(args.folder)
+    elif args.previous:
+        finalize(args.folder, args.previous)
+    else:
+        p.error('Provide the previous snapshot or use --verify-only')

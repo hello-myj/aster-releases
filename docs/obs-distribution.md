@@ -11,6 +11,30 @@ Use standard storage and public read/private write. Configure credentials only
 on the publishing machine (or in CI secrets), never in source or device files.
 The device requires no account or storage key.
 
+## Store 0.3.6 and SDK 4.7.0
+
+Use firmware 4.7.0 before installing from this channel. The [SDK 4.7.0 snapshot](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-sdk470/SHA256SUMS) contains Store 0.3.6, 18 P4C5 apps, 7 LCKFB S3 apps and 5 FAKE POD apps. The 10 existing CPFont files are unchanged. Resource version 1.3.0 identifies the bootstrap.
+
+The [APP source](https://github.com/hello-myj/aster-apps/tree/e4723e56fdd49f1e806531fdf53968759db074d1) uses ABI 4.7. The migration rebuilt Store, TouchTest, Xiangqi, HiFiPlayer and PAL from source. Both PAL targets use 0.13.2. The other target variants requiring a toolchain update were recompiled from their verified WASM payloads with the corresponding SDK 4.7 compiler. Already current packages kept their bytes and versions. The GitHub mirror builds the Store and TouchTest independently from the same SDK release.
+
+### Prepare the current market
+
+Use a new snapshot directory and tag. Keep the previous verified snapshot for comparison. Build with the official SDK 4.7.0 compilers and the project-specific scripts. For isolated build outputs, keep the paths from each project’s store.toml under "$PACKAGES/<project>" and keep external resources in the project directories. Run these commands from this repository with the sibling SDK, applications, firmware and simulator source trees available.
+
+```sh
+python ../aster-apps/tools/prepare-publication.py --catalog publication.json --skip-build \
+  --store-dist "$PACKAGES/AppStore/dist" --package-root "$PACKAGES" --resource-version 1.3.0 \
+  --origin https://aster-releases.obs.cn-south-1.myhuaweicloud.com --tag "$TAG" --output "build/$TAG"
+python tools/market_views.py "build/$TAG" "build/$PREVIOUS"
+node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" local
+python tools/publish_market.py stage "build/$TAG" "build/$PREVIOUS" --credentials-file "$OBS_CSV"
+node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" stage
+python tools/publish_market.py activate "build/$TAG" "build/$PREVIOUS" --credentials-file "$OBS_CSV"
+node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" live
+```
+
+Include source archives and notices before staging, and regenerate SHA256SUMS after adding files. The exporter checks the APP ABI, AOT target, RV32 private memory, watchdog and unchanged fonts. Test the staged URL before activating. Only the live test uses the public root descriptor.
+
 ## Choose the update
 
 A bootstrap Store change affects the Store downloaded during first boot. Updating a catalog application changes its entry for compatible boards. When updating only the Store, compare the preceding per-board catalogs, application release IDs and font digests before switching the channel. Verify the Store ID, version and AOT target from the publicly downloaded package for each board. The public descriptor resolves the active snapshot; dated entries below record earlier snapshots.
@@ -139,9 +163,9 @@ The [OBS descriptor](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/ast
 - The original 4.5.0 firmware rejects Store self-replacement. Install a matching compatible Store over serial or upgrade the firmware first. Store versions before 0.3.4 have no self-update menu. Existing healthy cards keep their installed Store.
 - Store 0.3.5 reads ordered `catalog_views` on the first base page. It chooses the first matching minimum ABI and capability mask. Each view retains the base applications. Clients that do not recognize this field continue to use the base and extended pages. The new private-memory RV32 packages require 4.7. The Store and legacy-visible RV32 builds still use threaded shared-memory AOT.
 
-### Reproduce and verify
+### Historical 0.3.5 verification
 
-Keep an intact local copy of the previous immutable snapshot including its SHA256SUMS. Use a fresh output directory and a new snapshot tag. Check out the matching SDK, firmware and applications next to this repository.
+Keep an intact local copy of the previous immutable snapshot including its SHA256SUMS. These instructions describe the previous release. Use the SDK 4.7.0 procedure above for current builds. Check out the matching SDK, firmware and applications next to this repository.
 
 1. Build the two Store variants with `AppStore/tools/build.py --sdk <4.5.0-sdk> --target <riscv-or-xtensa>` and Xiangqi with that compatible SDK. Use the new Store's default OBS URL. For this publication, `tools/refresh-store-metadata.py` in aster-apps repacks the five pinned original packages. Keep all unchanged game packages and their matching resources.
 2. From aster-apps, prepare game assets per project, then run `python tools/build-store-variants.py` with SDK 4.7. The script accepts `ASTER_WAMRC_RISCV` and `ASTER_WAMRC_XTENSA`. Check the manifest, icon, supported boards, AOT and resource hashes.
