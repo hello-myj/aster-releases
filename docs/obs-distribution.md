@@ -13,7 +13,11 @@ The device requires no account or storage key.
 
 ## Store 0.3.6 and SDK 4.7.0
 
-Use firmware 4.7.0 before installing from this channel. The [SDK 4.7.0 snapshot](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-sdk470/SHA256SUMS) contains Store 0.3.6, 18 P4C5 apps, 7 LCKFB S3 apps and 5 FAKE POD apps. The 10 existing CPFont files are unchanged. Resource version 1.3.0 identifies the bootstrap.
+The [current market](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-impact/SHA256SUMS) lists 16 apps for P4C5, 7 for LCKFB S3 and 5 for FAKE POD. Only [ChromaImpact](https://github.com/hello-myj/aster-apps/tree/896532af6f4c2f2fd575747bcc66905444bf0a22/ChromaImpact) remains in the Chroma series. All retained packages, Store 0.3.6, fonts and existing immutable snapshots are unchanged.
+
+For a deliberate removal, take the project out of `publication.json` and pass `--delist APP_ID` to `market_views.py` once per retired ID for that transition only. The tool compares the catalog against the preceding snapshot for each board. Unexpected omissions, IDs that remain available and unknown removal requests stop the export.
+
+Use firmware 4.7.0 before installing from this channel. The initial [SDK 4.7.0 snapshot](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-sdk470/SHA256SUMS) contains Store 0.3.6, 18 P4C5 apps, 7 LCKFB S3 apps and 5 FAKE POD apps. The 10 existing CPFont files are unchanged. Resource version 1.3.0 identifies the bootstrap.
 
 The [APP source](https://github.com/hello-myj/aster-apps/tree/e4723e56fdd49f1e806531fdf53968759db074d1) uses ABI 4.7. The migration rebuilt Store, TouchTest, Xiangqi, HiFiPlayer and PAL from source. Both PAL targets use 0.13.2. The other target variants requiring a toolchain update were recompiled from their verified WASM payloads with the corresponding SDK 4.7 compiler. Already current packages kept their bytes and versions. The GitHub mirror builds the Store and TouchTest independently from the same SDK release.
 

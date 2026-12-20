@@ -6,10 +6,18 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from market_views import check_aot, selectors, tokens
+from market_views import check_aot, check_removals, selectors, tokens
 
 
 class CatalogCompatibility(unittest.TestCase):
+    def test_removing_apps_requires_an_exact_list(self):
+        old = {'kept', 'one', 'two'}
+        check_removals(old, {'kept'}, {'one', 'two'})
+        for current, allowed in [({'kept'}, set()), ({'kept', 'two'}, {'one', 'two'}),
+                                 (set(), {'one', 'two'}), (old, {'typo'})]:
+            with self.assertRaises(ValueError):
+                check_removals(old, current, allowed)
+
     def test_views_retain_media_without_recording_or_new_abi(self):
         base = [{'id': 'touch'}]
         extra = [

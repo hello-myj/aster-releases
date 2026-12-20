@@ -40,11 +40,11 @@ For local export, use `aster-apps/tools/prepare-publication.py`; uploading uses
 `aster-sdk/tools/aster.py distribute publish` with an operator `gh` login. Devices
 never use the GitHub REST API or embed a token.
 
-[publication.json](publication.json) selects 18 applications for the OBS market. The [December 20 release](docs/obs-distribution.md#store-036-and-sdk-470) installs Store 0.3.6 separately. With the 4.7 firmware and Store 0.3.6, the full catalogs are:
+[publication.json](publication.json) selects 16 applications for the OBS market. The [December 20 release](docs/obs-distribution.md#store-036-and-sdk-470) installs Store 0.3.6 separately. With the 4.7 firmware and Store 0.3.6, the full catalogs are:
 
 | Device | Apps | Included |
 | --- | ---: | --- |
-| OSPTEK P4C5 | 18 | All projects in the publication list |
+| OSPTEK P4C5 | 16 | All projects in the publication list |
 | LCKFB ESP32-S3 | 7 | TouchTest, GoldMiner, GoldMinerParty, OutRun, PixelWheels, PAL, Xiangqi |
 | FAKE POD NANO PRO | 5 | TouchTest, HiFiPlayer, NovelReader, VoiceRecorder, TidalRecords |
 

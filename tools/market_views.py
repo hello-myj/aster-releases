@@ -127,9 +127,26 @@ def verify_current(folder):
         print(board, 'SDK 4.7 verified, apps:', len(entries))
 
 
-def finalize(folder, previous):
+def check_removals(previous_ids, current_ids, delist):
+    """An intentional removal applies to the whole channel, not just one board."""
+    missing = set(previous_ids) - set(current_ids)
+    if missing != set(delist) or set(delist).intersection(current_ids):
+        raise ValueError(f'Unexpected catalog removal: {sorted(missing)}; requested: {sorted(delist)}')
+
+
+def finalize(folder, previous, delist=()):
     for location in [folder, previous]:
         validate_export(location, REPO, location.name, ORIGIN)
+    # Check all boards before rewriting any catalog files.
+    for board in BOARDS:
+        prev = {a['id'] for a in pages(previous, board, 'v47-')}
+        now = {a['id'] for f in folder.glob(f'catalog-*{board}-*.json') for a in read(f)['items']}
+        if set(delist) & now:
+            raise ValueError('Delisted APP still in export: ' + board)
+        check_removals(prev, now, set(delist) & prev)
+    prior_ids = {a['id'] for b in BOARDS for a in pages(previous, b, 'v47-')}
+    if set(delist) - prior_ids:
+        raise ValueError('Unknown delisting: ' + str(sorted(set(delist) - prior_ids)))
     for board in BOARDS:
         plan = read(folder / f'setup-{board}.json')
         old_plan = read(previous / f'setup-{board}.json')
@@ -143,6 +160,8 @@ def finalize(folder, previous):
                         (folder / f'catalog-extended-{board}-0.json').exists() else '')
         catalog = {a['id']: a for a in current}
         for old_item in prior:
+            if old_item['id'] in delist:
+                continue
             item = catalog[old_item['id']]
             old_v, new_v = [tuple(map(int, x['version'].split('.'))) for x in (old_item, item)]
             if new_v < old_v or (new_v == old_v and old_item['release'] != item['release']):
@@ -187,10 +206,12 @@ if __name__ == '__main__':
     p.add_argument('folder', type=Path)
     p.add_argument('previous', type=Path, nargs='?')
     p.add_argument('--verify-only', action='store_true')
+    p.add_argument('--delist', action='append', default=[], metavar='APP_ID',
+                   help='Allow this explicit removal from every board for this export only')
     args = p.parse_args()
     if args.verify_only:
         verify_current(args.folder)
     elif args.previous:
-        finalize(args.folder, args.previous)
+        finalize(args.folder, args.previous, args.delist)
     else:
         p.error('Provide the previous snapshot or use --verify-only')
