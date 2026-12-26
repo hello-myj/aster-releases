@@ -12,22 +12,27 @@ from install_release_backends import install
 from market_views import check_aot, check_removals, selectors, tokens, verify_current
 
 
-def package(app='aster.store', *, minimum='5.0', target='5.0.0', symbol='aster_gfx_call',
+def package(app='aster.store', *, version='1.0.0', minimum='5.0', target='5.0.0', symbol='aster_gfx_call',
             argc=6, flags=1, threaded=4, machine=2, watchdog=128, cpu=243, **fields):
     """Small ASTP fixture exercising the SDK verifier and RV32 memory checks."""
     def name(value):
         return bytes([len(value)]) + value.encode()
 
-    signature = bytes([1, 0x60, argc]) + b'\x7f' * argc + b'\x01\x7f'
+    # Keep the domain import separate from the four typed lifecycle functions.
+    signature = bytes([4, 0x60, argc]) + b'\x7f' * argc + b'\x01\x7f'
+    signature += b'\x60\0\1\x7f\x60\0\0\x60\1\x7f\0'
     imports = b'\x01' + name('env') + name(symbol) + b'\0\0'
-    exports = b'\x04' + b''.join(name('aster_app_' + event) + b'\0\0'
-                                for event in ('init', 'start', 'stop', 'event'))
+    exports = b'\x04' + b''.join(name('aster_app_' + event) + bytes([0, index])
+                                for index, event in enumerate(('init', 'start', 'stop', 'event'), 1))
+    functions = bytes([4, 1, 2, 2, 3])
+    code = b'\x04\x04\0\x41\0\x0b' + b'\x02\0\x0b' * 3
     wasm = b'\0asm\x01\0\0\0' + b''.join(bytes([kind, len(data)]) + data
-                                        for kind, data in [(1, signature), (2, imports), (7, exports)])
+                                        for kind, data in [(1, signature), (2, imports),
+                                                           (3, functions), (7, exports), (10, code)])
     aot = b'\0aot' + struct.pack('<I', 6)
     aot += struct.pack('<II6xH8xI3xB', 0, 24, cpu, threaded, watchdog)
     aot += struct.pack('<8I', 1, 24, 0, 1, flags, 65536, 24, 512)
-    manifest = json.dumps(dict(id=app, name='Test', product='aster', version='1.0.0',
+    manifest = json.dumps(dict(id=app, name='Test', product='aster', version=version,
                                memory=dict(initial=65536, stack=1024), target_id='riscv',
                                abi=dict(min=minimum, target=target), **fields)).encode()
     header = bytearray(64)

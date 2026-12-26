@@ -44,6 +44,42 @@ native targets and the RV32 private-memory watchdog profile. Snapshot verificati
 also checks the permissions displayed in every catalog view against each package,
 including IPC and input method access. The SDK checks application handler declarations.
 
+### Offline upgrade checks
+
+For an ABI migration that rebuilds every app, compare the source manifests in the
+application checkout and the separate bootstrap Store with a local copy of the
+previous complete OBS snapshot. Use the original snapshot directory name. The
+first two commands below expect every selected version to advance. They print
+one JSON report listing all conflicts and exit with status 1 if any are found.
+
+```sh
+python tools/version_preflight.py "$PREVIOUS" --apps "$APPS"
+python tools/version_preflight.py "$PREVIOUS" --apps "$APPS" --packages "$PACKAGES" --installed "$INVENTORY"
+python tools/market_views.py "$EXPORTED_SNAPSHOT" "$PREVIOUS" --check-only
+```
+
+`--packages` is optional. The current project's `store.toml` variants,
+`app.toml` board restrictions and the channel's board, CPU and screen
+profiles determine which native packages are required, including for first
+releases. The Store needs every CPU in the channel. Multiple boards may use
+one `<root>/<target>/<id>.ast`. Missing native packages, incompatible board
+restrictions and projects with no matching native variant fail the check.
+Simulator-only variants are excluded. The previous snapshot supplies version
+floors, and each package must match the ABI, AOT, ID and candidate version.
+`--installed` is an optional local JSON map of app IDs to versions, also
+accepted under an `apps` key. A board with a newer private build must keep
+that build and its data. For example, a public 0.1.3 upgrade from 0.1.2
+cannot replace a local 0.2.3. Do not relabel an older source line to clear
+this check.
+
+The last command verifies the actual export without rewriting its files.
+It applies the same removal, font and upgrade rules as catalog generation.
+An unchanged release may keep its version. A different application release,
+changed package or resource descriptors under a reused release ID, or a
+different Store package requires a newer version. Comparison uses numeric
+version components, so `1.2` and `1.2.0` are equal. The bootstrap Store
+version comes from the package itself, independently of the font version.
+
 The GitHub workflow still pins the last published SDK. Its release manifest
 fails the 5.0.0 gate, as does the OBS publisher with that SDK. Before publishing,
 pin the verified SDK release commit with the Linux archive digest and both

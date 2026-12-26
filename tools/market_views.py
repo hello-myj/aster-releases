@@ -235,16 +235,74 @@ def check_removals(previous_ids, current_ids, delist):
         raise ValueError(f'Unexpected catalog removal: {sorted(missing)}; requested: {sorted(delist)}')
 
 
-def finalize(folder, previous, delist=()):
-    for location in [folder, previous]:
-        validate_export(location, REPO, location.name, ORIGIN)
-    verify_current(folder)
-    # Check all boards before rewriting any catalog files.
+def full_catalog(folder, board, *, snapshot=False):
+    """Read the complete view from an immutable channel or a fresh export."""
+    base = read(folder / f'catalog-{board}-0.json')
+    if snapshot or base.get('catalog_views'):
+        prefix = f"v{base['catalog_views'][0]['id']}-"
+    else:
+        prefix = 'extended-' if (folder / f'catalog-extended-{board}-0.json').exists() else ''
+    return pages(folder, board, prefix)
+
+
+def store_record(folder, plan):
+    """The bootstrap Store has its own app version, separate from the font release.
+
+    A prior channel may use an older ABI. Read only its checked ASTP metadata.
+    The candidate must still pass verify_current() including its AOT checks.
+    """
+    if plan['files'] != 11 or not DIGEST.fullmatch(plan['release']):
+        raise ValueError('Invalid bootstrap plan')
+    item = read(folder / f"setup-{plan['release']}-10.json")
+    digest = item['sha256']
+    if item['kind'] != 'store' or not DIGEST.fullmatch(digest) or item['url'] != 'blob-' + digest:
+        raise ValueError('Invalid bootstrap Store reference')
+    path = folder / item['url']
+    if path.stat().st_size != item['bytes'] or digest_file(path) != digest:
+        raise ValueError('Bootstrap Store digest mismatch')
+    data = path.read_bytes()
+    if len(data) < 64 or data[:4] != b'ASTP':
+        raise ValueError('Invalid bootstrap Store header')
+    offset, size = struct.unpack_from('<II', data, 12)
+    if offset < 64 or not size or offset + size > len(data):
+        raise ValueError('Invalid bootstrap Store manifest bounds')
+    manifest = json.loads(data[offset:offset + size])
+    if manifest['id'] != 'aster.store' or manifest['target_id'] != plan['target']:
+        raise ValueError('Unexpected bootstrap Store identity')
+    numeric_version(manifest['version'])
+    return dict(id='aster.store', version=manifest['version'], release=digest, target=plan['target'])
+
+
+def version_conflict(old, new, same_payload):
+    before, after = numeric_version(old), numeric_version(new)
+    if after < before:
+        return 'downgrade'
+    if after == before and not same_payload:
+        return 'same version, changed payload'
+    return None
+
+
+def same_release_files(previous, folder, key):
+    """A reused release ID cannot hide changed package or resource descriptors."""
+    if not DIGEST.fullmatch(key):
+        raise ValueError('Invalid release key')
+    for page in range(513):
+        name = f'manifest-{key}-{page}.json'
+        old, new = read(previous / name), read(folder / name)
+        if old['files'] != new['files'] or old['next'] != new['next']:
+            return False
+        if old['next'] == -1:
+            return True
+        if old['next'] != page + 1:
+            raise ValueError('Broken manifest pagination')
+    raise ValueError('Too many manifest pages')
+
+
+def check_transitions(folder, previous, delist=()):
+    """Collect version conflicts for every board before rewriting any catalog."""
     prior = {}
     for board in BOARDS:
-        # Only use the previous snapshot as inventory. Its first view is the full catalog.
-        full_id = read(previous / f'catalog-{board}-0.json')['catalog_views'][0]['id']
-        prior[board] = pages(previous, board, f'v{full_id}-')
+        prior[board] = full_catalog(previous, board, snapshot=True)
         prev = {a['id'] for a in prior[board]}
         now = {a['id'] for f in folder.glob(f'catalog-*{board}-*.json') for a in read(f)['items']}
         if set(delist) & now:
@@ -253,6 +311,8 @@ def finalize(folder, previous, delist=()):
     prior_ids = {a['id'] for items in prior.values() for a in items}
     if set(delist) - prior_ids:
         raise ValueError('Unknown delisting: ' + str(sorted(set(delist) - prior_ids)))
+    conflicts = []
+    candidates = {}
     for board in BOARDS:
         plan = read(folder / f'setup-{board}.json')
         old_plan = read(previous / f'setup-{board}.json')
@@ -261,16 +321,34 @@ def finalize(folder, previous, delist=()):
         setup = setup_items(folder, plan)
         if len(setup) != 11 or setup[:10] != setup_items(previous, old_plan)[:10]:
             raise ValueError('Bootstrap font change refused')
-        current = pages(folder, board, 'extended-' if
-                        (folder / f'catalog-extended-{board}-0.json').exists() else '')
+        current = full_catalog(folder, board)
+        candidates[board] = plan, current
         catalog = {a['id']: a for a in current}
+        pairs = [(store_record(previous, old_plan), store_record(folder, plan))]
         for old_item in prior[board]:
             if old_item['id'] in delist:
                 continue
-            item = catalog[old_item['id']]
-            old_v, new_v = [tuple(map(int, x['version'].split('.'))) for x in (old_item, item)]
-            if new_v < old_v or (new_v == old_v and old_item['release'] != item['release']):
-                raise ValueError('Version reversal or silent replacement: ' + item['id'])
+            pairs.append((old_item, catalog[old_item['id']]))
+        for old_item, item in pairs:
+            same = old_item['release'] == item['release']
+            if same and item['id'] != 'aster.store':
+                same = same_release_files(previous, folder, item['release'])
+            reason = version_conflict(old_item['version'], item['version'], same)
+            if reason:
+                conflicts.append(f"{board} {item['id']} {old_item['version']} -> {item['version']} ({reason})")
+    if conflicts:
+        raise ValueError('Version reversal or silent replacement:\n' + '\n'.join(conflicts))
+    return candidates
+
+
+def finalize(folder, previous, delist=(), *, check_only=False):
+    for location in [folder, previous]:
+        validate_export(location, REPO, location.name, ORIGIN)
+    verify_current(folder)
+    candidates = check_transitions(folder, previous, delist)
+    if check_only:
+        return
+    for board, (plan, current) in candidates.items():
         # The base page only needs capabilities already required by the Store.
         baseline = [a for a in current if not features(a) & ~plan['features']]
         more = [a for a in current if a not in baseline]
@@ -312,6 +390,8 @@ if __name__ == '__main__':
     p.add_argument('previous', type=Path, nargs='?')
     modes = p.add_mutually_exclusive_group()
     modes.add_argument('--verify-only', action='store_true')
+    modes.add_argument('--check-only', action='store_true',
+                       help='Check all upgrade and removal rules against the previous snapshot without writing')
     modes.add_argument('--verify-packages', choices=['riscv', 'xtensa'],
                        help='Offline verification of all .ast files in a single target directory')
     p.add_argument('--delist', action='append', default=[], metavar='APP_ID',
@@ -324,6 +404,6 @@ if __name__ == '__main__':
     elif args.verify_only:
         verify_current(args.folder)
     elif args.previous:
-        finalize(args.folder, args.previous, args.delist)
+        finalize(args.folder, args.previous, args.delist, check_only=args.check_only)
     else:
         p.error('Provide the previous snapshot or use --verify-only')
