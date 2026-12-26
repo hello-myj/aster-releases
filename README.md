@@ -26,19 +26,37 @@ SHA256SUMS lists the assets. The source descriptor pins metadata/downloads to on
 release so an update cannot mix pages or switch resource versions mid-install.
 Public assets contain no Wi-Fi credentials, personal tokens or device identifiers.
 
-## Publish
+## ABI 5.0.0 preview
 
-Open Actions → **Publish static Aster distribution** → **Run workflow**.
-The GitHub mirror uses SDK 4.7.0. It verifies the Linux release archive and both AOT backends against the pinned SDK before building. CI uses a mock OBS client for tests. Only the separate OBS activation command switches the device channel.
+Use a local SDK checkout with the six service domains in `contract/api.json`.
+The following checks run offline. Set `ASTER_SDK` if the SDK is outside `../aster-sdk`.
 
-The workflow builds and verifies the RISC-V and Xtensa packages, exports static JSON and
-content-addressed payloads, uploads a draft, then publishes it as the latest release.
-If building/uploading fails, the prior latest release stays available. A rerun uses
-a different tag. Do not overwrite existing assets.
+```sh
+python -m unittest discover -s tests -v
+python tools/market_views.py "$P4_PACKAGES" --verify-packages riscv
+python tools/market_views.py "$XTENSA_PACKAGES" --verify-packages xtensa
+python tools/market_views.py "$EXPORTED_SNAPSHOT" --verify-only
+```
 
-For local export, use `aster-apps/tools/prepare-publication.py`; uploading uses
-`aster-sdk/tools/aster.py distribute publish` with an operator `gh` login. Devices
-never use the GitHub REST API or embed a token.
+Package checks read every `.ast` directly in the specified directory. Snapshot
+checks require all three board profiles. Both check WASM imports and signatures,
+native targets and the RV32 private-memory watchdog profile.
+
+The GitHub workflow still pins the last published SDK. Its release manifest
+fails the 5.0.0 gate, as does the OBS publisher with that SDK. Before publishing,
+pin the verified SDK release commit with the Linux archive digest and both
+compiler hashes. Use reachable matching firmware and application commits,
+increment Store and changed app versions, and rebuild all targets. Validate
+the export and P4C5 installation before switching any channel. An earlier
+snapshot supplies inventory and fonts for comparison only. The Store update
+tests need two ABI 5.0 snapshots with different versions.
+
+## Published channel
+
+The GitHub mirror builds Store and TouchTest, verifies both architectures and
+uploads a draft before switching the latest release. Failed builds leave the
+previous release available. Reruns use fresh tags. Only the separate OBS
+activation command switches the device channel.
 
 [publication.json](publication.json) selects 16 applications for the OBS market. The [December 20 release](docs/obs-distribution.md#store-036-and-sdk-470) installs Store 0.3.6 separately. With the 4.7 firmware and Store 0.3.6, the full catalogs are:
 

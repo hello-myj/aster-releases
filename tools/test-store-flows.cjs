@@ -66,13 +66,13 @@ async function test(profile,action){
   const [width,height]=target==='xtensa'?[240,320]:[profile.display.width,profile.display.height];
   const old=store(oldDir,id), recent=store(folder,id);
   const previous=action==='self';
-  const list=catalog(folder,id,'v47-');
+  const list=catalog(folder,id,'v50-');
   const s3=target==='xtensa';
   const want=action==='add'?(s3?'aster.goldminer.party':'aster.reader'):'aster.touchtest';
   const index=list.findIndex(i=>i.id===want);
   assert(index>=0&&index<3);
   const installed=[previous?old:recent];
-  if(action==='update')installed.push(program(oldDir,catalog(oldDir,id,'v47-').find(i=>i.id===want)));
+  if(action==='update')installed.push(program(oldDir,catalog(oldDir,id,'v50-').find(i=>i.id===want)));
   const host=new Host(installed[0],{width,height,network:true,networkCA:'../aster-firmware/config/certificates/roots.pem',storageBytes:128<<20,
     deviceProfile:{board,arch:s3?1:3,platform:'desktop'},catalog:installed,
     memoryStorage:new MemoryFS(),rgb565Frames:true});
@@ -101,7 +101,7 @@ async function test(profile,action){
       host.stop();host.completeInstall();
       assert.equal(installed[0].manifest.version,recent.manifest.version);
     }else{
-      assert(pages.includes('catalog-v47-'+id+'-0.json'),JSON.stringify(requests.slice(0,5)));
+      assert(pages.includes('catalog-v50-'+id+'-0.json'),JSON.stringify(requests.slice(0,5)));
       if(action==='browse'){
         const rows=s3?3:4;
         const count=Math.floor(list.length/8)*Math.ceil(8/rows)+Math.ceil((list.length%8)/rows);

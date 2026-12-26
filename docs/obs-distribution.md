@@ -1,5 +1,9 @@
 # OBS static distribution
 
+This preview validates ABI 5.0.0 locally. See the [offline checks and release
+prerequisites](../README.md#abi-500-preview). The publication commands below
+describe the earlier published channel and require its matching source revisions.
+
 The SDK exports the same board-filtered static protocol to an HTTPS bucket.
 GitHub export/publishing remains available. An OBS deployment uses:
 

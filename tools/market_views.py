@@ -1,17 +1,22 @@
-"""Build capability views and verify the SDK 4.7 distribution."""
+"""Build capability views and verify ABI 5.0 packages and static distributions."""
 import argparse
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
 import struct
 import sys
 
+from install_release_backends import ABI, check_contract
+
 ROOT = Path(__file__).resolve().parents[1]
 SDK = Path(os.environ.get('ASTER_SDK', ROOT.parent / 'aster-sdk'))
 sys.path.insert(0, str(SDK / 'tools'))
 from aster_board import API
-from setup_server import digest_file, encode
-from static_distribution import validate_export
+from setup_server import DIGEST, digest_file, encode, numeric_version
+from static_distribution import source_urls, validate_export
+import verify_ast
 
 BOARDS = ('osptek-p4-st7102-riscv', 'fakepod-s31-riscv', 'aster.esp32s3.lckfb-xtensa')
 BITS = API['feature_bits']
@@ -22,6 +27,11 @@ REPO = 'hello-myj/aster-releases'
 def number(abi):
     major, minor, patch = abi
     return major << 16 | minor << 8 | patch
+
+
+VERSION = numeric_version(ABI)
+PACKED_ABI = number(VERSION)
+FULL_VIEW = 50
 
 
 def features(item):
@@ -40,12 +50,18 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
-def pages(folder, board, prefix=''):
+def pages(folder, board, prefix='', checked=None):
     result = []
     for page in range(1000):
-        obj = read(folder / f'catalog-{prefix}{board}-{page}.json')
+        path = folder / f'catalog-{prefix}{board}-{page}.json'
+        obj = read(path)
         if f"{obj['board']}-{obj['target']}" != board:
             raise ValueError('Catalog target mismatch')
+        if checked is not None:
+            checked.add(path)
+            if (obj.get('extended_abi', PACKED_ABI) != PACKED_ABI
+                    or any(view['abi'] != PACKED_ABI for view in obj.get('catalog_views', []))):
+                raise ValueError('Unexpected catalog selector ABI')
         result.extend(obj['items'])
         if obj['next'] == -1:
             if len(result) != obj['total'] or len(result) != len({a['id'] for a in result}):
@@ -57,34 +73,53 @@ def pages(folder, board, prefix=''):
 
 
 def check_aot(path, target):
-    """Check SDK 4.7 ABI, native target and private RV32 memory with watchdog polls."""
+    """Require the SDK's WASM checks as well as the distribution's native profile."""
+    check_contract(API)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            manifest = verify_ast.check(path, board=target)
+    except (AssertionError, ValueError, KeyError, struct.error) as error:
+        raise ValueError(f'Invalid {target} package {path}: {error}') from error
+    if manifest['abi'] != {'min': ABI.rsplit('.', 1)[0], 'target': ABI}:
+        raise ValueError(f'Expected ABI {ABI} for {target}: {path}')
     data = path.read_bytes()
-    start, length = struct.unpack_from('<II', data, 12)
-    manifest = json.loads(data[start:start + length])
-    if manifest['abi'] != {'min': '4.7', 'target': '4.7.0'} or manifest['target_id'] != target:
-        raise ValueError(f'Expected an ABI 4.7 package for {target}: {path}')
     off, size, machine = struct.unpack_from('<III', data, 28)
     aot = data[off:off + size]
     if not size or len(aot) != size or machine != {'riscv': 2, 'xtensa': 1}[target]:
         raise ValueError(f'Missing native code for {target}: {path}')
-    if aot[:8] != b'\x00aot\x06\x00\x00\x00':
+    if len(aot) < 40 or aot[:8] != b'\x00aot\x06\x00\x00\x00':
         raise ValueError('Unsupported AOT format')
+    # Confirm the target section's ELF machine, independently of the ASTP header.
+    kind, length, cpu = struct.unpack_from('<II6xH', aot, 8)
+    if kind != 0 or not 24 <= length <= size - 16 or cpu != {'riscv': 243, 'xtensa': 94}[target]:
+        raise ValueError(f'Wrong AOT target for {target}: {path}')
     if target == 'xtensa':
-        return
+        return manifest
     pos, threaded = 8, False
     while pos + 8 <= size:
         kind, length = struct.unpack_from('<II', aot, pos)
         body = aot[pos + 8:pos + 8 + length]
+        if len(body) != length or (kind in (0, 1) and length < 24):
+            raise ValueError('Truncated AOT section')
         if kind == 0:
             threaded = bool(struct.unpack_from('<I', body, 16)[0] & 4) and bool(body[23] & 0x80)
         if kind == 1:
             imports, count, flags, unit, initial, maximum = struct.unpack_from('<6I', body)
             if (threaded and not imports and count == 1 and flags == 1
                     and 0 < initial <= maximum and 0 < unit * maximum <= 0xffffffff):
-                return
+                return manifest
             break
         pos += 8 + ((length + 3) & ~3)
     raise ValueError(f'Missing private-memory RV32 watchdog: {path}')
+
+
+def verify_packages(folder, target):
+    packages = sorted(folder.glob('*.ast'))
+    if not packages:
+        raise ValueError(f'No packages in {folder}')
+    for package in packages:
+        check_aot(package, target)
+    print(f'SDK {ABI} verified {len(packages)} {target} packages in {folder}')
 
 
 def selectors(baseline, additions):
@@ -106,25 +141,83 @@ def selectors(baseline, additions):
     return sorted(result.values(), key=lambda v: (-len(v[2]), -v[0], v[1]))
 
 
+def check_blob(folder, item, target):
+    digest = item['sha256']
+    if not DIGEST.fullmatch(digest):
+        raise ValueError('Invalid package digest')
+    path = folder / ('blob-' + digest)
+    if path.stat().st_size != item['bytes'] or digest_file(path) != digest:
+        raise ValueError(f'Package does not match its descriptor: {path}')
+    return check_aot(path, target)
+
+
 def verify_current(folder):
+    checked = set()
+    entries = {}
+    base = read(folder / 'aster-source.json')['base_url']
+    root, _, tag = base.rpartition('/releases/')
+    if root.startswith('https://github.com/'):
+        expected, channel = source_urls(root.removeprefix('https://github.com/'), tag.removeprefix('download/'))
+    else:
+        expected, channel = source_urls(REPO, tag, root)
+    if base != expected:
+        raise ValueError('Unexpected channel descriptor')
     for board in BOARDS:
-        plan = read(folder / f'setup-{board}.json')
-        if plan['abi_min'] != 0x40700:
-            raise ValueError('Unexpected Store ABI')
+        setup_path = folder / f'setup-{board}.json'
+        plan = read(setup_path)
+        if (plan['abi_min'] != PACKED_ABI or f"{plan['board']}-{plan['target']}" != board
+                or plan['files'] != 11 or not DIGEST.fullmatch(plan['release'])):
+            raise ValueError('Unexpected Store ABI or setup profile')
+        if channel != plan['market_url']:
+            raise ValueError('Mixed market channels')
+        checked.add(setup_path)
+        checked.update(folder / f"setup-{plan['release']}-{i}.json" for i in range(plan['files']))
         store = read(folder / f"setup-{plan['release']}-10.json")
-        check_aot(folder / store['url'], plan['target'])
-        entries = {}
-        for page in folder.glob(f'catalog-*{board}-*.json'):
-            for app in read(page)['items']:
-                if number(app['abi_min']) != 0x40700:
-                    raise ValueError('Unexpected catalog ABI')
-                entries[app['release']] = app
-        if not entries:
+        if (store['url'] != 'blob-' + store['sha256'] or store['kind'] != 'store'
+                or check_blob(folder, store, plan['target'])['id'] != 'aster.store'):
+            raise ValueError('Unexpected Store package')
+        base = read(folder / f'catalog-{board}-0.json')
+        ids = [view['id'] for view in base.get('catalog_views', [])]
+        if any(type(i) is not int or not 1 <= i <= 999 for i in ids) or len(set(ids)) != len(ids):
+            raise ValueError('Invalid or duplicate catalog view')
+        prefixes = [''] + [f'v{i}-' for i in ids]
+        if 'extended_abi' in base:
+            prefixes.append('extended-')
+        releases = set()
+        for prefix in prefixes:
+            for app in pages(folder, board, prefix, checked):
+                if (app['abi_min'] != VERSION or app['target'] != plan['target']
+                        or plan['board'] not in app['boards'] or not DIGEST.fullmatch(app['release'])):
+                    raise ValueError('Unexpected catalog ABI or target')
+                key = app['release']
+                releases.add(key)
+                common = {k: app[k] for k in ('release', 'id', 'version', 'abi_min', 'target', 'boards',
+                                             'requires', 'screens')}
+                if entries.setdefault(key, common) != common:
+                    raise ValueError(f'Inconsistent catalog release: {key}')
+        if not releases:
             raise ValueError(f'Empty catalog for {board}')
-        for key in entries:
-            package = read(folder / f'manifest-{key}-0.json')['files'][0]
-            check_aot(folder / ('blob-' + package['sha256']), plan['target'])
-        print(board, 'SDK 4.7 verified, apps:', len(entries))
+    for key, app in entries.items():
+        for page in range(513):  # Package + up to 4096 resource files, eight per page.
+            path = folder / f'manifest-{key}-{page}.json'
+            doc = read(path)
+            checked.add(path)
+            if any(doc[field] != value for field, value in app.items()):
+                raise ValueError(f'Manifest differs from catalog: {path}')
+            if page == 0:
+                package = check_blob(folder, doc['files'][0], app['target'])
+                if any(package[k] != app[k] for k in ('id', 'version')):
+                    raise ValueError(f'Package differs from catalog: {path}')
+            if doc['next'] == -1:
+                break
+            if doc['next'] != page + 1:
+                raise ValueError('Broken manifest pagination')
+        else:
+            raise ValueError('Too many manifest pages')
+    metadata = {p for prefix in ('catalog-', 'manifest-', 'setup-') for p in folder.glob(prefix + '*.json')}
+    if metadata != checked:
+        raise ValueError('Missing or unreferenced channel metadata')
+    print(f'SDK {ABI} verified {len(entries)} app releases across {len(BOARDS)} boards')
 
 
 def check_removals(previous_ids, current_ids, delist):
@@ -137,14 +230,19 @@ def check_removals(previous_ids, current_ids, delist):
 def finalize(folder, previous, delist=()):
     for location in [folder, previous]:
         validate_export(location, REPO, location.name, ORIGIN)
+    verify_current(folder)
     # Check all boards before rewriting any catalog files.
+    prior = {}
     for board in BOARDS:
-        prev = {a['id'] for a in pages(previous, board, 'v47-')}
+        # Only use the previous snapshot as inventory. Its first view is the full catalog.
+        full_id = read(previous / f'catalog-{board}-0.json')['catalog_views'][0]['id']
+        prior[board] = pages(previous, board, f'v{full_id}-')
+        prev = {a['id'] for a in prior[board]}
         now = {a['id'] for f in folder.glob(f'catalog-*{board}-*.json') for a in read(f)['items']}
         if set(delist) & now:
             raise ValueError('Delisted APP still in export: ' + board)
         check_removals(prev, now, set(delist) & prev)
-    prior_ids = {a['id'] for b in BOARDS for a in pages(previous, b, 'v47-')}
+    prior_ids = {a['id'] for items in prior.values() for a in items}
     if set(delist) - prior_ids:
         raise ValueError('Unknown delisting: ' + str(sorted(set(delist) - prior_ids)))
     for board in BOARDS:
@@ -155,11 +253,10 @@ def finalize(folder, previous, delist=()):
         setup = setup_items(folder, plan)
         if len(setup) != 11 or setup[:10] != setup_items(previous, old_plan)[:10]:
             raise ValueError('Bootstrap font change refused')
-        prior = pages(previous, board, 'v47-')
         current = pages(folder, board, 'extended-' if
                         (folder / f'catalog-extended-{board}-0.json').exists() else '')
         catalog = {a['id']: a for a in current}
-        for old_item in prior:
+        for old_item in prior[board]:
             if old_item['id'] in delist:
                 continue
             item = catalog[old_item['id']]
@@ -185,12 +282,12 @@ def finalize(folder, previous, delist=()):
                 (folder / f'catalog-{prefix}{board}-{page}.json').write_bytes(data)
         views = []
         for idx, (abi, mask, items) in enumerate(selectors(baseline, more)):
-            view_id = 47 if not views else 100 + idx
+            view_id = FULL_VIEW if not views else 100 + idx
             views.append(dict(id=view_id, abi=abi, features=mask))
             order = ['aster.reader', 'aster.touchtest', 'aster.xiangqi', 'aster.goldminer.party']
             items.sort(key=lambda a: (order.index(a['id']) if a['id'] in order else len(order), a['id']))
             write_pages(f'v{view_id}-', items)
-        if not views or len(pages(folder, board, 'v47-')) != len(current):
+        if not views or len(pages(folder, board, f'v{FULL_VIEW}-')) != len(current):
             raise ValueError('Missing full view for ' + board)
         write_pages('', baseline, dict(catalog_views=views))
         print(board, 'base', len(baseline), 'latest', len(current), 'views', len(views))
@@ -205,11 +302,18 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('folder', type=Path)
     p.add_argument('previous', type=Path, nargs='?')
-    p.add_argument('--verify-only', action='store_true')
+    modes = p.add_mutually_exclusive_group()
+    modes.add_argument('--verify-only', action='store_true')
+    modes.add_argument('--verify-packages', choices=['riscv', 'xtensa'],
+                       help='Offline verification of all .ast files in a single target directory')
     p.add_argument('--delist', action='append', default=[], metavar='APP_ID',
                    help='Allow this explicit removal from every board for this export only')
     args = p.parse_args()
-    if args.verify_only:
+    if (args.verify_only or args.verify_packages) and (args.previous or args.delist):
+        p.error('Verification does not use a previous snapshot or removals')
+    if args.verify_packages:
+        verify_packages(args.folder, args.verify_packages)
+    elif args.verify_only:
         verify_current(args.folder)
     elif args.previous:
         finalize(args.folder, args.previous, args.delist)

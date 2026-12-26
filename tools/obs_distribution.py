@@ -15,13 +15,26 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from install_release_backends import release_manifest
+
+
+def sdk_root():
+    return Path(os.environ.get('ASTER_SDK', Path(__file__).resolve().parents[2] / 'aster-sdk'))
+
+
 def sdk_tools():
-    sdk = Path(os.environ.get('ASTER_SDK', Path(__file__).resolve().parents[2] / 'aster-sdk'))
+    sdk = sdk_root()
     if not (sdk / 'tools/static_distribution.py').is_file():
         raise RuntimeError('Set ASTER_SDK to the SDK checkout directory')
     sys.path.insert(0, str(sdk / 'tools'))
     import static_distribution
     return static_distribution
+
+
+def check_market(output):
+    release_manifest(sdk_root())
+    from market_views import verify_current
+    verify_current(output)
 
 
 def credentials(path=None):
@@ -62,6 +75,7 @@ def verify_public(url, path):
 def publish(client, bucket, output, repository, tag, origin, verifier=verify_public):
     distribution = sdk_tools()
     distribution.validate_export(output, repository, tag, origin)
+    check_market(output)
     base, channel = distribution.source_urls(repository, tag, origin)
     prefix = 'releases/' + tag + '/'
     state = client.getObjectMetadata(bucket, prefix + 'aster-source.json')
@@ -102,6 +116,7 @@ def _main(argv=None):
     if not re.fullmatch(r'[a-z]{2}-[a-z]+-\d+', args.region):
         parser.error('Invalid OBS region')
     origin = f'https://{args.bucket}.obs.{args.region}.myhuaweicloud.com'
+    release_manifest(sdk_root())
     distribution.validate_export(args.output, args.repository, args.tag, origin)
     from obs import ObsClient
     import certifi

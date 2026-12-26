@@ -8,11 +8,28 @@ import tarfile
 import tempfile
 from urllib.request import urlopen
 
+ABI = '5.0.0'
+DOMAINS = {f'aster_{name}_call' for name in ('sys', 'storage', 'hw', 'gfx', 'media', 'net')}
+
+
+def check_contract(api):
+    imports = {name for name in api['imports']['env'] if name.startswith('aster_')}
+    if (api['abi'] != ABI or imports != DOMAINS or set(api.get('domains', {})) != DOMAINS
+            or api.get('signatures') != {name: '(iiiiii)i' for name in DOMAINS}):
+        raise ValueError(f'Expected the six service domains of SDK {ABI}')
+
+
+def release_manifest(sdk):
+    """A local contract alone is insufficient for publishing or downloading compilers."""
+    release = json.loads((sdk / 'release/manifest.json').read_bytes())
+    if release['abi'] != ABI or release['tag'] != 'sdk-v' + ABI:
+        raise ValueError(f'Expected a published SDK {ABI} release manifest')
+    check_contract(json.loads((sdk / 'contract/api.json').read_bytes()))
+    return release
+
 
 def install(sdk, archive=None):
-    release = json.loads((sdk / 'release/manifest.json').read_bytes())
-    if release['abi'] != '4.7.0' or release['tag'] != 'sdk-v4.7.0':
-        raise ValueError('Expected SDK 4.7.0')
+    release = release_manifest(sdk)
     catalog = json.loads((sdk / 'toolchains/catalog.json').read_bytes())
     asset, = [a for a in release['assets'] if 'linux-x64' in a['file']]
     with tempfile.TemporaryDirectory() as tmp:

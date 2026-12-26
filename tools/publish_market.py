@@ -5,7 +5,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import Request, urlopen
-from obs_distribution import credentials, check, verify_public, sdk_tools
+from install_release_backends import release_manifest
+from obs_distribution import credentials, check, check_market, verify_public, sdk_root, sdk_tools
 
 BUCKET = 'aster-releases'
 ORIGIN = 'https://aster-releases.obs.cn-south-1.myhuaweicloud.com'
@@ -31,6 +32,7 @@ def publish(client, folder, old, phase):
     sdk = sdk_tools()
     for tree in [old, folder]:
         sdk.validate_export(tree, REPOSITORY, tree.name, ORIGIN)
+    check_market(folder)
     if folder.name == old.name:
         raise ValueError('Choose a fresh immutable destination')
     prefix = f'releases/{folder.name}/'
@@ -87,6 +89,7 @@ if __name__ == '__main__':
     parser.add_argument('--credentials-file', type=Path)
     args = parser.parse_args()
     logging.disable(logging.CRITICAL)
+    release_manifest(sdk_root())
     from obs import ObsClient
     import certifi
     try:

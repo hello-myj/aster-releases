@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import obs_distribution as obs
+import publish_market
 
 
 class OBSPublication(unittest.TestCase):
@@ -44,10 +45,21 @@ class OBSPublication(unittest.TestCase):
         self.temp.cleanup()
 
     def publish(self, verifier=lambda *args: None):
-        with patch('builtins.print'):
+        with patch('builtins.print'), patch.object(obs, 'check_market'):
             obs.publish(
                 self.client, 'bucket', self.root, 'owner/repo', 'test-1', self.origin, verifier
             )
+
+    def test_incompatible_market_never_uploads(self):
+        with patch.object(obs, 'release_manifest', side_effect=ValueError('SDK mismatch')):
+            with self.assertRaisesRegex(ValueError, 'SDK mismatch'):
+                obs.publish(self.client, 'bucket', self.root, 'owner/repo', 'test-1', self.origin)
+            with patch.object(publish_market, 'sdk_tools'), patch.object(publish_market, 'urlopen') as fetch:
+                for phase in ('stage', 'activate'):
+                    with self.assertRaisesRegex(ValueError, 'SDK mismatch'):
+                        publish_market.publish(self.client, self.root, self.root / 'old', phase)
+                fetch.assert_not_called()
+        self.assertEqual(self.calls, [])
 
     def test_switches_channel_only_after_immutable_release(self):
         self.publish()
