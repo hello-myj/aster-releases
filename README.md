@@ -40,7 +40,9 @@ python tools/market_views.py "$EXPORTED_SNAPSHOT" --verify-only
 
 Package checks read every `.ast` directly in the specified directory. Snapshot
 checks require all three board profiles. Both check WASM imports and signatures,
-native targets and the RV32 private-memory watchdog profile.
+native targets and the RV32 private-memory watchdog profile. Snapshot verification
+also checks the permissions displayed in every catalog view against each package,
+including IPC and input method access. The SDK checks application handler declarations.
 
 The GitHub workflow still pins the last published SDK. Its release manifest
 fails the 5.0.0 gate, as does the OBS publisher with that SDK. Before publishing,

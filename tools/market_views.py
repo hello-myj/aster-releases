@@ -154,6 +154,7 @@ def check_blob(folder, item, target):
 def verify_current(folder):
     checked = set()
     entries = {}
+    requested = {}
     base = read(folder / 'aster-source.json')['base_url']
     root, _, tag = base.rpartition('/releases/')
     if root.startswith('https://github.com/'):
@@ -191,6 +192,11 @@ def verify_current(folder):
                     raise ValueError('Unexpected catalog ABI or target')
                 key = app['release']
                 releases.add(key)
+                # Only catalog pages carry the consent text. Compare every view
+                # with the effective manifest, including IPC and IME.
+                permissions = app.get('permissions')
+                if not isinstance(permissions, list) or requested.setdefault(key, permissions) != permissions:
+                    raise ValueError(f'Inconsistent catalog permissions: {key}')
                 common = {k: app[k] for k in ('release', 'id', 'version', 'abi_min', 'target', 'boards',
                                              'requires', 'screens')}
                 if entries.setdefault(key, common) != common:
@@ -206,7 +212,9 @@ def verify_current(folder):
                 raise ValueError(f'Manifest differs from catalog: {path}')
             if page == 0:
                 package = check_blob(folder, doc['files'][0], app['target'])
-                if any(package[k] != app[k] for k in ('id', 'version')):
+                if (any(package[k] != app[k] for k in ('id', 'version'))
+                        or package.get('permissions', []) != requested[key]
+                        or package.get('requires', []) != app['requires']):
                     raise ValueError(f'Package differs from catalog: {path}')
             if doc['next'] == -1:
                 break

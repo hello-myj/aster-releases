@@ -13,7 +13,7 @@ from market_views import check_aot, check_removals, selectors, tokens, verify_cu
 
 
 def package(app='aster.store', *, minimum='5.0', target='5.0.0', symbol='aster_gfx_call',
-            argc=6, flags=1, threaded=4, machine=2, watchdog=128, cpu=243):
+            argc=6, flags=1, threaded=4, machine=2, watchdog=128, cpu=243, **fields):
     """Small ASTP fixture exercising the SDK verifier and RV32 memory checks."""
     def name(value):
         return bytes([len(value)]) + value.encode()
@@ -29,7 +29,7 @@ def package(app='aster.store', *, minimum='5.0', target='5.0.0', symbol='aster_g
     aot += struct.pack('<8I', 1, 24, 0, 1, flags, 65536, 24, 512)
     manifest = json.dumps(dict(id=app, name='Test', product='aster', version='1.0.0',
                                memory=dict(initial=65536, stack=1024), target_id='riscv',
-                               abi=dict(min=minimum, target=target))).encode()
+                               abi=dict(min=minimum, target=target), **fields)).encode()
     header = bytearray(64)
     struct.pack_into('<4sHH', header, 0, b'ASTP', 1, 64)
     struct.pack_into('<7I', header, 12, 64, len(manifest), 64 + len(manifest), len(wasm),
@@ -38,6 +38,19 @@ def package(app='aster.store', *, minimum='5.0', target='5.0.0', symbol='aster_g
 
 
 class CatalogCompatibility(unittest.TestCase):
+    def test_handler_manifest_is_checked_before_distribution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'handler.ast'
+            path.write_bytes(package(permissions=['ipc', 'ime', 'fs', 'sd'],
+                                     input_method=True, file_types=['264', 'h264']))
+            self.assertTrue(check_aot(path, 'riscv')['input_method'])
+            for fields in [dict(input_method=True), dict(permissions=['fs'], file_types=['nes']),
+                           dict(permissions=['fs', 'sd'], file_types=['nes', 'nes']),
+                           dict(permissions=['ipc', 'ipc'])]:
+                with self.subTest(fields=fields), self.assertRaises(ValueError):
+                    path.write_bytes(package(**fields))
+                    check_aot(path, 'riscv')
+
     def test_removing_apps_requires_an_exact_list(self):
         old = {'kept', 'one', 'two'}
         check_removals(old, {'kept'}, {'one', 'two'})
@@ -111,7 +124,7 @@ class CatalogCompatibility(unittest.TestCase):
             plan = dict(board='p4', target='riscv', abi_min=0x50000, files=11,
                         market_url='https://test.invalid/aster-source.json', release=setup)
             app = dict(id='aster.demo', version='1.0.0', release=release, boards=['p4'],
-                       target='riscv', abi_min=[5, 0, 0], requires=[], screens=[])
+                       target='riscv', abi_min=[5, 0, 0], requires=[], screens=[], permissions=[])
             catalog = dict(board='p4', target='riscv', items=[app], total=1, next=-1)
             docs = {
                 'aster-source': dict(base_url='https://test.invalid/releases/test'),
@@ -131,6 +144,8 @@ class CatalogCompatibility(unittest.TestCase):
                 ('setup-p4-riscv', dict(market_url='https://other.invalid/aster-source.json')),
                 ('catalog-p4-riscv-0', dict(catalog_views=[dict(id=50, abi=0x40700)])),
                 ('catalog-v50-p4-riscv-0', dict(items=[dict(app, abi_min=[4, 7, 0])])),
+                ('catalog-v50-p4-riscv-0', dict(items=[dict(app, permissions=['ime'])])),
+                (f'manifest-{release}-0', dict(files=[blob(package('aster.demo', permissions=['ipc']))])),
                 (f'manifest-{release}-1', dict(abi_min=[6, 0, 0])),
                 (f'manifest-{release}-0', dict(files=[blob(package('aster.demo', minimum='4.7'))])),
             ]:
