@@ -44,9 +44,9 @@ Enter the computer’s LAN address in the game. The default WebSocket port is 17
 
 ## Develop and verify
 
-[SDK 5.0.2](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.2) includes the updated developer skill, offline manuals and firmware download commands for Linux x64 and Windows x64. Both hosts build RISC-V and Xtensa AOT applications. [Firmware 5.0.0](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0) includes three full images and two offline SD packages. The [simulator source](https://github.com/hello-myj/aster-sim) can be used via `ASTER_SIM_ROOT`.
+[SDK 5.0.3](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.3) improves serial transfer recovery and includes updated offline manuals, the developer skill and firmware download commands for Linux x64 and Windows x64. Both hosts build RISC-V and Xtensa AOT applications. [Firmware 5.0.1](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.1) includes three full images and two offline SD packages. The S31 image fixes dropped USB serial acknowledgements and enables the USB card reader. The [simulator source](https://github.com/hello-myj/aster-sim) can be used via `ASTER_SIM_ROOT`.
 
-Check the [SDK source and publication manifest](https://github.com/hello-myj/aster-sdk/tree/73c23f20cf38bfc7c9f569c8859925eea36216f7), [application source](https://github.com/hello-myj/aster-apps/tree/65777df5042ae7745fa5e13384af7a58f5c152e2) and [firmware source](https://github.com/hello-myj/aster-firmware/tree/ea3090973513c745eb3b0a2acc53050799c35939). See the [OBS guide](docs/obs-distribution.md) for offline verification, version checks, staging and activation.
+Check the [SDK source and publication manifest](https://github.com/hello-myj/aster-sdk/tree/9a1af19e0dcb3a2057280682924a0063d0f6f96a), [application source](https://github.com/hello-myj/aster-apps/tree/65777df5042ae7745fa5e13384af7a58f5c152e2) and [firmware source](https://github.com/hello-myj/aster-firmware/tree/1ad89ff58192ef1c5a7f4133ff205726028c3078). See the [OBS guide](docs/obs-distribution.md) for offline verification, version checks, staging and activation.
 
 ## Previous releases
 

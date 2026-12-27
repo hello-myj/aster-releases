@@ -57,7 +57,7 @@ The Store 0.3.11 replay checked 32 capability profiles and 247 successful instal
 
 The activation descriptor has SHA256 `ceeed731be39188c1c73af89201ee1ce29ac286738b26ebcd4d19cc96e3d0f8a`. The SHA256 of `SHA256SUMS` is `8e0845cf680e06886c84609da8d0df430303a0d2b153b355e0ca9bc31df10458`. Anonymous verification covered 87 metadata, source, license and checksum files, 72 range responses and all 20 distinct multiplayer program or resource blobs. Store WASM replay covered 181 successful installations across 26 capability profiles and rejected corrupted final resources for both builds.
 
-The version-pinned CI checks [SDK 5.0.2](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.2), ABI 5.0.0 and the host-side distribution tests on every push and pull request. The separate GitHub mirror only runs by manual dispatch. It only uploads a historical release if the operator explicitly selects `publish_mirror`. Neither workflow changes OBS.
+The version-pinned CI checks [SDK 5.0.3](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.3), ABI 5.0.0 and the host-side distribution tests on every push and pull request. The separate GitHub mirror only runs by manual dispatch. It only uploads a historical release if the operator explicitly selects `publish_mirror`. Neither workflow changes OBS.
 
 ## Verify the first ABI 5 snapshot
 
@@ -95,7 +95,7 @@ python tools/market_views.py "$SNAPSHOT" build/obs-20261220-impact --check-only 
 
 ## Prepare a subsequent ABI 5 release
 
-Use the [SDK 5.0.2 checkout](https://github.com/hello-myj/aster-sdk/tree/73c23f20cf38bfc7c9f569c8859925eea36216f7), a fresh `TAG` and a complete local copy of the **currently active ABI 5** snapshot as `PREVIOUS`. Keep its original directory name. Use the same source tree layout as above. Supply prebuilt, verified native packages from the per-project build tools. Set `PROJECTS` to the build root containing `<project>/<package path from store.toml>`, and `PACKAGES` to the separate `<CPU>/<app-id>.ast` tree including both `aster.store.ast` variants. Keep declared external resources in the application projects.
+Use the [SDK 5.0.3 checkout](https://github.com/hello-myj/aster-sdk/tree/9a1af19e0dcb3a2057280682924a0063d0f6f96a), a fresh `TAG` and a complete local copy of the **currently active ABI 5** snapshot as `PREVIOUS`. Keep its original directory name. Use the same source tree layout as above. Supply prebuilt, verified native packages from the per-project build tools. Set `PROJECTS` to the build root containing `<project>/<package path from store.toml>`, and `PACKAGES` to the separate `<CPU>/<app-id>.ast` tree including both `aster.store.ast` variants. Keep declared external resources in the application projects.
 
 ```sh
 APPS="$PWD/../aster-apps"
