@@ -6,7 +6,7 @@ The official bucket has two independent entry points. Each descriptor pins one i
 
 | Device ABI | Mutable entry | Snapshot on 2026-12-27 |
 | --- | --- | --- |
-| 5.0 | [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json) | [obs-abi5-20261227-party](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/aster-source.json) |
+| 5.0 | [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json) | [obs-abi5-20261227-postaldrift](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-postaldrift/aster-source.json) |
 | 4.7 | [aster-source.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source.json) | [obs-20261220-impact](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-impact/aster-source.json) |
 
 Both firmware generations request `setup-<board>-<target>.json` under the selected base URL. That request has no ABI parameter. Firmware checks the ABI after reading the plan, so replacing the older root would break setup for older devices. Catalog capability views take effect later, inside the Store.
@@ -26,6 +26,22 @@ aster sys setup-source https://aster-releases.obs.cn-south-1.myhuaweicloud.com/a
 ```
 
 Keep ABI 4 devices on the original channel. Cross-major migration requires matching firmware, Store and rebuilt applications.
+
+## Postal Drift release on 2026-12-27
+
+[obs-abi5-20261227-postaldrift](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-postaldrift/SHA256SUMS) adds [Postal Drift 1.1.1](https://github.com/hello-myj/aster-apps/tree/65777df5042ae7745fa5e13384af7a58f5c152e2/PostalDrift) to the 480×480 P4C5 profile. This release retains Store 0.3.11, all font packages, all 20 existing board entries and the multiplayer room server. Full-capability catalogs now contain 13 apps on P4C5, 4 on LCKFB S3 and 4 on FAKE POD S31.
+
+| Snapshot item | SHA256 |
+| --- | --- |
+| ABI 5 descriptor | `2953c50f064bafea42cc09e98176621165c466d24868f499360a374b7370b373` |
+| SHA256SUMS | `b6ac71d2da379146e6b83a2b87cd220fd51d2e342e6ae1a7a4344fd33f85b58a` |
+| RISC-V program | `40851f5e9222cc1a5b4d11a17b114972ed59e99b335de9cffefe247dd5a4da35` |
+
+The catalog program is 808,508 bytes. Keep the 34 resources (25,721,478 bytes) under `resources/res/`. The five manifest pages describe 8, 8, 8, 8 and 3 files. Install the program with its resources. The desktop bundle incorporates those files in a separate AST. Both builds were reproduced from the committed source and matched the verified inputs.
+
+The Store 0.3.11 replay checked 32 capability profiles and 247 successful installations. Four intentionally corrupted transfers were rejected. A full-capability P4C5 displays Postal Drift on page 3 of 4. A P4C5 without in-memory sound effects, LCKFB S3 and FAKE POD S31 do not receive this entry. The source archive includes the final game track and its synchronized captions.
+
+[Source archive](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-postaldrift/aster-apps-abi5-source.zip) · [Asset and license notices](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-postaldrift/LICENSES.txt) · [Build and verification](https://github.com/hello-myj/aster-apps/blob/65777df5042ae7745fa5e13384af7a58f5c152e2/PostalDrift/docs/verification.md)
 
 ## Multiplayer release on 2026-12-27
 

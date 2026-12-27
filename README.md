@@ -6,7 +6,7 @@ Aster devices download the Store, system fonts and compatible applications from 
 
 | Firmware ABI | Public source | Store | Current snapshot |
 | --- | --- | --- | --- |
-| 5.0 | [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json) | 0.3.11 | [obs-abi5-20261227-party](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/SHA256SUMS) |
+| 5.0 | [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json) | 0.3.11 | [obs-abi5-20261227-postaldrift](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-postaldrift/SHA256SUMS) |
 | 4.7 | [aster-source.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source.json) | 0.3.6 | [obs-20261220-impact](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-impact/SHA256SUMS) |
 
 **Keep ABI 4 devices on their existing source.** The ABI 5 launch left the previous channel unchanged. A Store or application built for a different ABI major version requires a matching firmware and package.
@@ -17,32 +17,36 @@ Aster devices download the Store, system fonts and compatible applications from 
 
 ## ABI 5 catalog
 
-The multiplayer release on 2026-12-27 contains [13 application projects](publication-abi5.json). The Store is installed separately. The counts below are for each board’s full capability view. Devices with fewer available features can see a smaller catalog.
+The Postal Drift release on 2026-12-27 contains [14 application projects](publication-abi5.json). The Store is installed separately. The counts below are for each board’s full capability view. Devices with fewer available features can see a smaller catalog.
 
 | Device | CPU | Apps | Projects |
 | --- | --- | ---: | --- |
-| OSPTEK P4C5 | RISC-V | 12 | NovelReader, TouchTest, Xiangqi, GoldMinerParty, Files, GraphicsBench, HiFiPlayer, Keyboard, NES, Notes, VoiceRecorder, Video |
+| OSPTEK P4C5 | RISC-V | 13 | NovelReader, TouchTest, Xiangqi, GoldMinerParty, Files, GraphicsBench, HiFiPlayer, Keyboard, NES, Notes, PostalDrift, VoiceRecorder, Video |
 | FAKE POD NANO PRO | RISC-V | 4 | NovelReader, TouchTest, HiFiPlayer, VoiceRecorder |
 | LCKFB ESP32-S3 | Xtensa | 4 | TouchTest, Xiangqi, GoldMinerParty, Camera |
 
-[Application source archive](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/aster-apps-abi5-source.zip) · [Licenses and notices](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/LICENSES.txt) · [Checksums](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/SHA256SUMS)
+[Application source archive](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-postaldrift/aster-apps-abi5-source.zip) · [Licenses and notices](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-postaldrift/LICENSES.txt) · [Checksums](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-postaldrift/SHA256SUMS)
+
+### Postal Drift 1.1.1 · 弯道邮差
+
+On a 480×480 OSPTEK P4C5 with ABI 5, refresh Store 0.3.11 and select **弯道邮差**. The Store installs one RISC-V AOT program and 34 resources together. The download is 26,529,986 bytes. The game runs offline and only requests private file access. See [controls and installation](https://github.com/hello-myj/aster-apps/tree/65777df5042ae7745fa5e13384af7a58f5c152e2/PostalDrift) and [board verification](https://github.com/hello-myj/aster-apps/blob/65777df5042ae7745fa5e13384af7a58f5c152e2/PostalDrift/docs/verification.md).
 
 ### GoldMinerParty 0.2.4
 
-P4C5 and LCKFB users can play locally or start a two-player game on one screen. For two to four devices, download the [room server](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/aster-goldminer-party-room-0.2.4.zip), unzip it on a computer and run the following commands with Node.js 22 or later on a trusted LAN.
+P4C5 and LCKFB users can play locally or start a two-player game on one screen. For two to four devices, download the [room server](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-postaldrift/aster-goldminer-party-room-0.2.4.zip), unzip it on a computer and run the following commands with Node.js 22 or later on a trusted LAN.
 
 ```sh
 npm --prefix server ci
 node server/index.cjs
 ```
 
-Enter the computer’s LAN address in the game. The default WebSocket port is 17881. See [the Chinese play and build guide](https://github.com/hello-myj/aster-apps/tree/e9312e3350edb7de87c9711b0ecaf070e2fdd3b3/GoldMinerParty) for controls, settings, source materials and third-party notices.
+Enter the computer’s LAN address in the game. The default WebSocket port is 17881. See [the Chinese play and build guide](https://github.com/hello-myj/aster-apps/tree/65777df5042ae7745fa5e13384af7a58f5c152e2/GoldMinerParty) for controls, settings, source materials and third-party notices.
 
 ## Develop and verify
 
 [SDK 5.0.2](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.2) includes the updated developer skill, offline manuals and firmware download commands for Linux x64 and Windows x64. Both hosts build RISC-V and Xtensa AOT applications. [Firmware 5.0.0](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0) includes three full images and two offline SD packages. The [simulator source](https://github.com/hello-myj/aster-sim) can be used via `ASTER_SIM_ROOT`.
 
-Check the [SDK source and publication manifest](https://github.com/hello-myj/aster-sdk/tree/73c23f20cf38bfc7c9f569c8859925eea36216f7), [application source](https://github.com/hello-myj/aster-apps/tree/e9312e3350edb7de87c9711b0ecaf070e2fdd3b3) and [firmware source](https://github.com/hello-myj/aster-firmware/tree/9436c7bde8653f774e16e2a34909bf4ba26dce5c). See the [OBS guide](docs/obs-distribution.md) for offline verification, version checks, staging and activation.
+Check the [SDK source and publication manifest](https://github.com/hello-myj/aster-sdk/tree/73c23f20cf38bfc7c9f569c8859925eea36216f7), [application source](https://github.com/hello-myj/aster-apps/tree/65777df5042ae7745fa5e13384af7a58f5c152e2) and [firmware source](https://github.com/hello-myj/aster-firmware/tree/ea3090973513c745eb3b0a2acc53050799c35939). See the [OBS guide](docs/obs-distribution.md) for offline verification, version checks, staging and activation.
 
 ## Previous releases
 
