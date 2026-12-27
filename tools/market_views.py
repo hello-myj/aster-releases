@@ -119,7 +119,7 @@ def verify_packages(folder, target):
         raise ValueError(f'No packages in {folder}')
     for package in packages:
         check_aot(package, target)
-    print(f'SDK {ABI} verified {len(packages)} {target} packages in {folder}')
+    print(f'ABI {ABI} verified {len(packages)} {target} packages in {folder}')
 
 
 def selectors(baseline, additions):
@@ -225,7 +225,7 @@ def verify_current(folder):
     metadata = {p for prefix in ('catalog-', 'manifest-', 'setup-') for p in folder.glob(prefix + '*.json')}
     if metadata != checked:
         raise ValueError('Missing or unreferenced channel metadata')
-    print(f'SDK {ABI} verified {len(entries)} app releases across {len(BOARDS)} boards')
+    print(f'ABI {ABI} verified {len(entries)} app releases across {len(BOARDS)} boards')
 
 
 def check_removals(previous_ids, current_ids, delist):

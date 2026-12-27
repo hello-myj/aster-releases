@@ -1,16 +1,15 @@
-name: Publish static Aster distribution
+name: Historical ABI 4.7 GitHub mirror
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - '**/*.md'
-      - '.github/workflows/publish.yml'
   workflow_dispatch:
     inputs:
       apps_ref:
-        description: APPS branch or commit
-        default: main
+        description: Trusted ABI 4.7 APPS revision
+        default: '896532af6f4c2f2fd575747bcc66905444bf0a22'
         required: true
+      publish_mirror:
+        description: Publish the historical mirror and update the GitHub latest release
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -21,31 +20,36 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # Reproduce the last ABI 4.7 workflow with its matching tools and inputs.
       - uses: actions/checkout@v4
+        with:
+          ref: e902ef587047cd97f989f49620912bc071166cc7
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: hello-myj/aster-sdk
-          # Last published pin. The ABI 5.0 release gate rejects this checkout
-          # until a verified SDK release and its compiler hashes are available.
           ref: 189ac5ffe004da47c3effbe599082f6ff5c1685e
           path: build/aster-sdk
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: hello-myj/aster-apps
-          ref: ${{ inputs.apps_ref || 'main' }}
+          ref: ${{ inputs.apps_ref }}
           path: build/aster-apps
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: hello-myj/aster-firmware
-          ref: main
+          ref: fae81a6297b161188a6ee2ad379dddea6530b6da
           path: build/aster-firmware
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Require published SDK 5.0.0 and verify both Linux AOT backends
+      - name: Install verified SDK 4.7.0 Linux AOT backends
         run: |
-          python tools/install_release_backends.py build/aster-sdk
           python -m pip install -r build/aster-sdk/requirements.txt
+          python tools/install_release_backends.py build/aster-sdk
       - name: Test AOT profiles and publication safeguards with a mock OBS client
         env:
           ASTER_SDK: ${{ github.workspace }}/build/aster-sdk
@@ -59,6 +63,7 @@ jobs:
             --sdk build/aster-sdk --firmware build/aster-firmware --app TouchTest --resource-version 1.3.0
           ASTER_SDK=build/aster-sdk python tools/market_views.py "build/assets-$ASTER_TAG" --verify-only
       - name: Upload draft and publish channel atomically
+        if: inputs.publish_mirror
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

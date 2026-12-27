@@ -76,6 +76,8 @@ def publish(client, bucket, output, repository, tag, origin, verifier=verify_pub
     distribution = sdk_tools()
     distribution.validate_export(output, repository, tag, origin)
     check_market(output)
+    if bucket == 'aster-releases':
+        raise ValueError('Use publish_market.py stage and activate for the official ABI 5 channel')
     base, channel = distribution.source_urls(repository, tag, origin)
     prefix = 'releases/' + tag + '/'
     state = client.getObjectMetadata(bucket, prefix + 'aster-source.json')

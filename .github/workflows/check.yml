@@ -1,0 +1,52 @@
+name: ABI 5 distribution checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hello-myj/aster-sdk
+          ref: 73c23f20cf38bfc7c9f569c8859925eea36216f7
+          path: build/aster-sdk
+          persist-credentials: false
+          sparse-checkout: |
+            contract
+            hardware
+            include
+            release
+            targets
+            tools
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check the SDK release manifest, ABI domains and contract files
+        env:
+          ASTER_SDK: ${{ github.workspace }}/build/aster-sdk
+        run: |
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          from tools.install_release_backends import release_manifest
+
+          sdk = Path(os.environ['ASTER_SDK'])
+          release = release_manifest(sdk)
+          lock = json.loads((sdk / 'contract/lock.json').read_bytes())
+          if release['tag'] != 'sdk-v5.0.2' or lock['abi'] != release['abi']:
+              raise ValueError('Unexpected SDK release or ABI')
+          for name, expected in lock['sha256'].items():
+              if hashlib.sha256((sdk / name).read_bytes()).hexdigest() != expected:
+                  raise ValueError('Contract checksum mismatch: ' + name)
+          print(release['tag'], 'ABI', lock['abi'], len(lock['sha256']), 'contract files verified')
+          PY
+      - name: Run offline distribution tests
+        env:
+          ASTER_SDK: ${{ github.workspace }}/build/aster-sdk
+        run: python -m unittest discover -s tests -v

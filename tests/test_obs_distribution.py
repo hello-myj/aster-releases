@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -10,6 +11,31 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import obs_distribution as obs
 import publish_market
+import install_release_backends as backends
+
+
+class SdkReleaseSelection(unittest.TestCase):
+    def test_sdk_patch_and_abi_are_independent(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / 'release').mkdir()
+            (root / 'contract').mkdir()
+            api = {'abi': '5.0.0', 'imports': {'env': list(backends.DOMAINS)},
+                   'domains': dict.fromkeys(backends.DOMAINS),
+                   'signatures': dict.fromkeys(backends.DOMAINS, '(iiiiii)i')}
+            (root / 'contract/api.json').write_text(json.dumps(api))
+            path = root / 'release/manifest.json'
+            base = {'abi': '5.0.0', 'tag': 'sdk-v5.0.0'}
+            patch_version = dict(base, sdk_version='5.0.1', tag='sdk-v5.0.1')
+            for manifest in (base, patch_version):
+                path.write_text(json.dumps(manifest))
+                self.assertEqual(backends.release_manifest(root), manifest)
+            for bad in (dict(base, tag='sdk-v5.0.1'), dict(patch_version, abi='5.0.1'),
+                        dict(base, sdk_version='5.1.0', tag='sdk-v5.1.0'),
+                        dict(base, sdk_version='5.0.00', tag='sdk-v5.0.00')):
+                path.write_text(json.dumps(bad))
+                with self.assertRaisesRegex(ValueError, 'published SDK'):
+                    backends.release_manifest(root)
 
 
 class OBSPublication(unittest.TestCase):
@@ -66,6 +92,78 @@ class OBSPublication(unittest.TestCase):
         self.assertEqual(
             self.calls[-2:], ['releases/test-1/aster-source.json', 'aster-source.json']
         )
+
+    def test_generic_command_cannot_switch_the_official_bucket(self):
+        with patch.object(obs, 'check_market'), self.assertRaisesRegex(ValueError, 'publish_market'):
+            obs.publish(self.client, 'aster-releases', self.root, 'owner/repo',
+                        'test-1', self.origin)
+        self.assertEqual(self.calls, [])
+
+    def run_transition(self, *, first=True, active=False, phase='activate', status=404,
+                       moved=False, verify_error=False):
+        prior = self.root / 'previous'
+        prior.mkdir()
+        before = b'previous source'
+        marker = 'aster-source.json'
+        channel = 'aster-source-v5.json'
+        (prior / marker).write_bytes(before)
+        (prior / 'SHA256SUMS').write_bytes(b'')
+        url = publish_market.ORIGIN + '/' + (channel if active else marker)
+        (prior / 'setup-board-riscv.json').write_text(json.dumps({'market_url': url}))
+        def get(request, timeout):
+            self.assertEqual(request.full_url, url)
+            return io.BytesIO(b'moved' if moved else before)
+        def head(bucket, key):
+            self.assertEqual(bucket, 'aster-releases')
+            return SimpleNamespace(status=status if key == channel else 404)
+        self.client.getObjectMetadata = head
+        checked = []
+        def verify(url, path):
+            checked.append(url)
+            if verify_error:
+                raise RuntimeError('failed verification')
+        with patch.object(publish_market, 'check_market'), patch.object(
+            publish_market, 'urlopen', side_effect=get
+        ), patch.object(obs.sdk_tools(), 'validate_export'), patch.object(
+            publish_market, 'verify_public', side_effect=verify
+        ), patch.object(publish_market.time, 'sleep'), patch('builtins.print'):
+            publish_market.publish(self.client, self.root, prior, phase, first=first)
+        return checked
+
+    def test_first_stage_never_writes_a_mutable_channel(self):
+        self.run_transition(phase='stage')
+        self.assertTrue(all(k.startswith('releases/' + self.root.name + '/') for k in self.calls))
+        self.assertEqual(self.calls[-1], 'releases/' + self.root.name + '/aster-source.json')
+
+    def test_first_activation_only_writes_the_new_key(self):
+        verified = self.run_transition()
+        self.assertEqual(self.calls, ['aster-source-v5.json'])
+        self.assertEqual([u.rsplit('/', 1)[1] for u in verified],
+                         ['aster-source.json', 'SHA256SUMS', 'aster-source-v5.json'])
+
+    def test_subsequent_activation_requires_the_abi5_predecessor(self):
+        self.run_transition(first=False, active=True, status=200)
+        self.assertEqual(self.calls, ['aster-source-v5.json'])
+
+    def test_old_snapshot_cannot_be_used_as_a_regular_update(self):
+        with self.assertRaisesRegex(ValueError, 'different channel'):
+            self.run_transition(first=False)
+        self.assertFalse(self.calls)
+
+    def test_first_activation_refuses_existing_key(self):
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            self.run_transition(status=200)
+        self.assertFalse(self.calls)
+
+    def test_first_activation_rejects_moved_reference(self):
+        with self.assertRaisesRegex(ValueError, 'moved'):
+            self.run_transition(moved=True)
+        self.assertFalse(self.calls)
+
+    def test_missing_snapshot_never_activates(self):
+        with self.assertRaisesRegex(RuntimeError, 'failed verification'):
+            self.run_transition(verify_error=True)
+        self.assertFalse(self.calls)
 
     def test_public_read_failure_keeps_channel_untouched(self):
         def fail(*args):

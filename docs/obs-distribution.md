@@ -1,110 +1,141 @@
 # OBS static distribution
 
-This preview validates ABI 5.0.0 locally. See the [offline checks and release
-prerequisites](../README.md#abi-500-preview). The publication commands below
-describe the earlier published channel and require its matching source revisions.
+## Public channels
 
-The SDK exports the same board-filtered static protocol to an HTTPS bucket.
-GitHub export/publishing remains available. An OBS deployment uses:
+The official bucket has two independent entry points. Each descriptor pins one immutable release under `releases/<tag>/`. The descriptor **inside** that release is always named `aster-source.json`.
 
-- `aster-source.json`: mutable public channel entry.
-- `releases/<tag>/`: complete immutable release, including metadata, SHA256SUMS,
-  content-addressed fonts/packages/resources, icons and source/license notices.
+| Device ABI | Mutable entry | Snapshot on 2026-12-27 |
+| --- | --- | --- |
+| 5.0 | [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json) | [obs-abi5-20261227-party](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/aster-source.json) |
+| 4.7 | [aster-source.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source.json) | [obs-20261220-impact](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-impact/aster-source.json) |
 
-Use standard storage and public read/private write. Configure credentials only
-on the publishing machine (or in CI secrets), never in source or device files.
-The device requires no account or storage key.
+Both firmware generations request `setup-<board>-<target>.json` under the selected base URL. That request has no ABI parameter. Firmware checks the ABI after reading the plan, so replacing the older root would break setup for older devices. Catalog capability views take effect later, inside the Store.
+
+## Device setup and upgrades
+
+Use firmware and applications from the same ABI generation. On ABI 5 firmware, normal resource setup downloads ten shared CPFont files and Store 0.3.11 for the selected CPU. The resource version is `1.3.0`. Healthy installations may skip setup, including a desktop configured to boot with fonts alone.
+
+The ABI 5 [firmware configuration](https://github.com/hello-myj/aster-firmware/blob/aaed3137021da040a2d803deaf35d1bc8f1944c1/config/distribution.json) supplies the factory source. During setup, firmware recognizes an exact match for the previous official URL and uses the current default. It retains custom setup URLs and persists the selected source after successful installation. Setup also saves the plan’s `market_url` as the Store catalog source.
+
+Store 0.3.11 independently recognizes the exact previous factory address in `store.url` at launch. It uses the ABI 5 address without rewriting that setting. Custom catalog addresses remain effective. Store self-update always uses the official ABI 5 channel.
+
+For an earlier ABI 5 Store that still checks the old endpoint, changing the catalog in Settings only fixes browsing. Install Store 0.3.11 over serial or run resource repair with the Store closed on matching firmware. This device-console command installs the selected setup resources and Store, including the catalog URL.
+
+```text
+aster sys setup-source https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json
+```
+
+Keep ABI 4 devices on the original channel. Cross-major migration requires matching firmware, Store and rebuilt applications.
+
+## Multiplayer release on 2026-12-27
+
+[obs-abi5-20261227-party](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/SHA256SUMS) contains 149 objects totaling 128,974,963 bytes. It adds GoldMinerParty 0.2.4 for P4C5 and LCKFB. The 12 earlier applications, Store 0.3.11, system fonts, and ABI 4 channel remain unchanged.
+
+| Board | Full catalog | Added program | Separate resources |
+| --- | ---: | ---: | ---: |
+| OSPTEK P4C5 | 12 | 609,688 bytes | 17 files, 6,199,996 bytes |
+| LCKFB S3 | 4 | 438,436 bytes | 16 files, 3,574,318 bytes |
+| FAKE POD S31 | 4 | None | None |
+
+[Application sources](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/aster-apps-abi5-source.zip) · [Room server](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/aster-goldminer-party-room-0.2.4.zip) · [Notices](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/LICENSES.txt)
+
+The activation descriptor has SHA256 `ceeed731be39188c1c73af89201ee1ce29ac286738b26ebcd4d19cc96e3d0f8a`. The SHA256 of `SHA256SUMS` is `8e0845cf680e06886c84609da8d0df430303a0d2b153b355e0ca9bc31df10458`. Anonymous verification covered 87 metadata, source, license and checksum files, 72 range responses and all 20 distinct multiplayer program or resource blobs. Store WASM replay covered 181 successful installations across 26 capability profiles and rejected corrupted final resources for both builds.
+
+The version-pinned CI checks [SDK 5.0.2](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.2), ABI 5.0.0 and the host-side distribution tests on every push and pull request. The separate GitHub mirror only runs by manual dispatch. It only uploads a historical release if the operator explicitly selects `publish_mirror`. Neither workflow changes OBS.
+
+## Verify the first ABI 5 snapshot
+
+The [publication list](../publication-abi5.json) contains 12 application projects. The three full catalogs have 11 apps on P4C5, 4 on FAKE POD and 3 on LCKFB. Their base catalogs contain 8, 2 and 2 respectively. Store 0.3.11 selects the first matching `catalog_views` entry using the firmware ABI and feature mask. The full view uses `v50-`. The [board matrix](../README.md#abi-5-catalog) excludes the Store itself.
+
+The first snapshot contains **115 files, 108,954,631 bytes**. Public readback checked 73 metadata and checksum files, plus the first 128 bytes and last 131 bytes of each of the 16 distinct application and Store packages. All 32 range requests returned the expected HTTP 206 response, `Content-Range` and bytes. These checks cover distribution. Verify installation, launch and peripheral behavior separately on hardware.
+
+| File | SHA-256 at activation |
+| --- | --- |
+| ABI 5 root and matching immutable descriptor | `86c2cfa7b1ca022a10952cc3e3130741c06ec166427c90c46cb63dae9c202d91` |
+| Previous root, unchanged | `60cb460cf5cadbf52b34bbc3c5d410384b59503a1183d3eb59a91743db1ca91d` |
+| [SHA256SUMS](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-first/SHA256SUMS) | `f3aa9918ec59368a2d58fb5885c0d76c298107ff014eecd409f103e9f8e441ee` |
+
+Use Python 3.12 from the `aster-releases` checkout. Keep the sibling [SDK checkout](https://github.com/hello-myj/aster-sdk/tree/4b22401ed09984cf6956fc0f6a2e6d97664f856d) with its 5.0.0 publication manifest. The [standalone SDK archives](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.0) were built from `e119482`. The other first-release inputs are [applications](https://github.com/hello-myj/aster-apps/tree/6fd5d25ed51d399e07d5e062aeffaf616aaad636) and [firmware](https://github.com/hello-myj/aster-firmware/tree/aaed3137021da040a2d803deaf35d1bc8f1944c1).
+
+For offline verification, copy the complete snapshot into a directory named after its tag. Include `SHA256SUMS` and all files it lists, including `LICENSES.txt` and `aster-apps-abi5-source.zip`.
+
+```sh
+export ASTER_SDK="$PWD/../aster-sdk"
+SNAPSHOT=build/obs-abi5-20261227-first
+printf '%s  %s\n' f3aa9918ec59368a2d58fb5885c0d76c298107ff014eecd409f103e9f8e441ee "$SNAPSHOT/SHA256SUMS" | sha256sum -c -
+(cd "$SNAPSHOT" && sha256sum -c SHA256SUMS)
+python tools/market_views.py "$SNAPSHOT" --verify-only
+```
+
+To audit the historical transition, place a complete copy of the 4.7 snapshot in `build/obs-20261220-impact`. The following read-only comparison lists the ten projects left on the earlier channel. It does not remove anything from that channel.
+
+```sh
+python tools/market_views.py "$SNAPSHOT" build/obs-20261220-impact --check-only \
+  --delist aster.goldminer --delist aster.goldminer.party --delist aster.outrun \
+  --delist aster.pixelwheels --delist aster.pal --delist aster.openomf \
+  --delist aster.opentyrian --delist aster.tidalrecords --delist aster.freedoom \
+  --delist aster.chromaimpact
+```
+
+## Prepare a subsequent ABI 5 release
+
+Use the [SDK 5.0.2 checkout](https://github.com/hello-myj/aster-sdk/tree/73c23f20cf38bfc7c9f569c8859925eea36216f7), a fresh `TAG` and a complete local copy of the **currently active ABI 5** snapshot as `PREVIOUS`. Keep its original directory name. Use the same source tree layout as above. Supply prebuilt, verified native packages from the per-project build tools. Set `PROJECTS` to the build root containing `<project>/<package path from store.toml>`, and `PACKAGES` to the separate `<CPU>/<app-id>.ast` tree including both `aster.store.ast` variants. Keep declared external resources in the application projects.
+
+```sh
+APPS="$PWD/../aster-apps"
+ORIGIN=https://aster-releases.obs.cn-south-1.myhuaweicloud.com
+CANDIDATE="build/$TAG"
+python tools/market_views.py "$PACKAGES/riscv" --verify-packages riscv
+python tools/market_views.py "$PACKAGES/xtensa" --verify-packages xtensa
+python "$APPS/tools/prepare-publication.py" --sdk "$ASTER_SDK" --firmware ../aster-firmware \
+  --catalog publication-abi5.json --skip-build --package-root "$PROJECTS" \
+  --store-dist "$PACKAGES" --resource-version 1.3.0 \
+  --origin "$ORIGIN" --tag "$TAG" --output "$CANDIDATE"
+python tools/market_views.py "$CANDIDATE" "$PREVIOUS"
+```
+
+Include the corresponding application source archive and notices. After the last change, regenerate `SHA256SUMS` over all files except itself and repeat the read-only checks. In a flat export directory with the standard generated filenames, use the following Linux commands.
+
+```sh
+(cd "$CANDIDATE" && find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\0' |
+  LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
+python tools/market_views.py "$CANDIDATE" --verify-only
+python tools/market_views.py "$CANDIDATE" "$PREVIOUS" --check-only
+```
+
+The transition check preserves the ten fonts, rejects downgrades and requires newer versions for changed payloads, including the Store. For deliberate removals, update `publication-abi5.json` and add one `--delist APP_ID` per removed ID to **both** commands that take `PREVIOUS`. Never reuse the exclusions from the initial migration.
+
+For a full rebuild where every existing version must advance, use `python tools/version_preflight.py "$PREVIOUS" --apps "$APPS" --catalog publication-abi5.json --packages "$PACKAGES"`. Optional `--installed` accepts a local JSON map of application IDs to installed versions. Keep newer private builds and their data. An unchanged app may keep its version in an ordinary release.
+
+## Stage and activate
+
+Use `tools/publish_market.py` for the official bucket. The generic `tools/obs_distribution.py` refuses that bucket. Install the Python dependencies in `requirements-obs.txt`. Both phases accept `--credentials-file` with a path outside the repository or use the publisher's configured environment. Public reads require no credentials.
+
+```sh
+python tools/publish_market.py stage "$CANDIDATE" "$PREVIOUS"
+```
+
+Staging uploads or copies objects into a fresh `releases/<tag>/` prefix, verifies anonymous readback and writes the immutable `aster-source.json` completion marker last. Before activation, test that descriptor against all three profiles, verify the setup plans and package digests, and check both ends of each payload with byte-range requests. Test Store self-update separately with compatible versions and a staged endpoint. A custom catalog in Settings does not change the updater.
+
+```sh
+python tools/publish_market.py activate "$CANDIDATE" "$PREVIOUS"
+```
+
+Activation checks the staged descriptor and checksums, rechecks the previous public descriptor, then writes only `aster-source-v5.json` at the root. Serialize publishers. Confirm that the new channel matches the staged descriptor and that the older root is unchanged. If the final write or readback is uncertain, inspect both roots before retrying. Keep completed snapshots immutable.
+
+**Do not pass `--first` for updates.** The 2026-12-27 bootstrap used it in both phases with `obs-20261220-impact` as a read-only reference. It requires an authenticated 404 for the ABI 5 channel. That channel now exists.
+
+The previous GitHub mirror retains its historical source and tool pins.
 
 ## Store 0.3.6 and SDK 4.7.0
 
-The [current market](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-impact/SHA256SUMS) lists 16 apps for P4C5, 7 for LCKFB S3 and 5 for FAKE POD. Only [ChromaImpact](https://github.com/hello-myj/aster-apps/tree/896532af6f4c2f2fd575747bcc66905444bf0a22/ChromaImpact) remains in the Chroma series. All retained packages, Store 0.3.6, fonts and existing immutable snapshots are unchanged.
+The [ABI 4.7 snapshot](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-impact/SHA256SUMS) lists 16 apps for P4C5, 7 for LCKFB S3 and 5 for FAKE POD. Only [ChromaImpact](https://github.com/hello-myj/aster-apps/tree/896532af6f4c2f2fd575747bcc66905444bf0a22/ChromaImpact) remains in the Chroma series. All retained packages, Store 0.3.6, fonts and existing immutable snapshots are unchanged.
 
-For a deliberate removal, take the project out of `publication.json` and pass `--delist APP_ID` to `market_views.py` once per retired ID for that transition only. The tool compares the catalog against the preceding snapshot for each board. Unexpected omissions, IDs that remain available and unknown removal requests stop the export.
+The ABI 4.7 application list is preserved in [publication.json](../publication.json). The [archived instructions](https://github.com/hello-myj/aster-releases/blob/bd6b801583d11dc951fbcea3f7b0613041cfd0b8/docs/obs-distribution.md) document the earlier toolchain. Use the ABI 5 procedure above for new releases.
 
 Use firmware 4.7.0 before installing from this channel. The initial [SDK 4.7.0 snapshot](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-sdk470/SHA256SUMS) contains Store 0.3.6, 18 P4C5 apps, 7 LCKFB S3 apps and 5 FAKE POD apps. The 10 existing CPFont files are unchanged. Resource version 1.3.0 identifies the bootstrap.
 
-The [APP source](https://github.com/hello-myj/aster-apps/tree/e4723e56fdd49f1e806531fdf53968759db074d1) uses ABI 4.7. The migration rebuilt Store, TouchTest, Xiangqi, HiFiPlayer and PAL from source. Both PAL targets use 0.13.2. The other target variants requiring a toolchain update were recompiled from their verified WASM payloads with the corresponding SDK 4.7 compiler. Already current packages kept their bytes and versions. The GitHub mirror builds the Store and TouchTest independently from the same SDK release.
-
-### Prepare the current market
-
-Use a new snapshot directory and tag. Keep the previous verified snapshot for comparison. Build with the official SDK 4.7.0 compilers and the project-specific scripts. For isolated build outputs, keep the paths from each project’s store.toml under "$PACKAGES/<project>" and keep external resources in the project directories. Run these commands from this repository with the sibling SDK, applications, firmware and simulator source trees available.
-
-```sh
-python ../aster-apps/tools/prepare-publication.py --catalog publication.json --skip-build \
-  --store-dist "$PACKAGES/AppStore/dist" --package-root "$PACKAGES" --resource-version 1.3.0 \
-  --origin https://aster-releases.obs.cn-south-1.myhuaweicloud.com --tag "$TAG" --output "build/$TAG"
-python tools/market_views.py "build/$TAG" "build/$PREVIOUS"
-node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" local
-python tools/publish_market.py stage "build/$TAG" "build/$PREVIOUS" --credentials-file "$OBS_CSV"
-node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" stage
-python tools/publish_market.py activate "build/$TAG" "build/$PREVIOUS" --credentials-file "$OBS_CSV"
-node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" live
-```
-
-Include source archives and notices before staging, and regenerate SHA256SUMS after adding files. The exporter checks the APP ABI, AOT target, RV32 private memory, watchdog and unchanged fonts. Test the staged URL before activating. Only the live test uses the public root descriptor.
-
-## Choose the update
-
-A bootstrap Store change affects the Store downloaded during first boot. Updating a catalog application changes its entry for compatible boards. When updating only the Store, compare the preceding per-board catalogs, application release IDs and font digests before switching the channel. Verify the Store ID, version and AOT target from the publicly downloaded package for each board. The public descriptor resolves the active snapshot; dated entries below record earlier snapshots.
-
-## Build and export
-
-From the workspace, first build the selected APPS projects using their individual
-build tools and resource preparation steps. Then verify/export those packages:
-
-```sh
-python aster-apps/tools/prepare-publication.py \
-  --tag obs-YYYYMMDD-N --output aster-apps/build/publication/obs-YYYYMMDD-N \
-  --catalog aster-releases/publication.json --skip-build \
-  --origin https://aster-releases.obs.cn-south-1.myhuaweicloud.com
-```
-
-Alternatively, export already staged releases with `aster distribute export`,
-passing `--origin` and the usual setup/store data, repository, tag and boards.
-Origin must be a plain HTTPS bucket origin, without credentials/query/fragment.
-
-## Publish
-
-From the `aster-releases` checkout, install `pip install -r requirements-obs.txt`.
-The SDK is found in the sibling `aster-sdk` checkout by default. Set `ASTER_SDK`
-to its checkout path for another layout (for example `build/aster-sdk` in CI).
-
-```sh
-python tools/obs_distribution.py --output /path/to/export --tag obs-YYYYMMDD-N \
-  --bucket aster-releases --region cn-south-1 \
-  --credentials-file /private/path/credentials.csv
-```
-
-Or omit `--credentials-file` and set `OBS_ACCESS_KEY_ID` and
-`OBS_SECRET_ACCESS_KEY` in the environment. Credential values are never command
-arguments or printed. Do not enable SDK debug logging on a credentialed publisher.
-
-The publisher validates every local checksum before network writes, refuses an
-already completed release tag, uploads each file and anonymously downloads it
-to verify full size and SHA256. Only after all files pass does it PUT the root
-`aster-source.json`. Readback itself consumes public download traffic.
-
-If a release fails, use a fresh tag. Failed staging prefixes can be removed by
-the operator later; the publisher does not delete existing releases. If the
-last PUT succeeds but its verification fails, inspect the channel before retrying.
-Rollback consists of republishing a prior verified release's source descriptor
-to the root entry, while leaving immutable release files in place.
-
-## Device checks
-
-Use HTTPS with certificate verification. OBS Guangzhou currently chains to
-GlobalSign Root CA - R3; firmware includes that public root alongside existing
-GitHub roots. Existing devices retain their saved source until explicitly changed;
-fresh firmware uses the OBS channel as the first-boot default. Existing local HTTP
-resource servers and GitHub channels still work.
-
-Firmware defaults and PEM trust roots are configurable in
-`aster-firmware/config/distribution.json`; see that repository's
-`docs/distribution-config.md`. Store defaults come from its `app.toml`, not C code.
-
-Validate on each supported board: time synchronization, catalog hardware filtering, Range
-206/Content-Range, actual payload SHA256, Store install and an AOT app launch.
-Passing desktop upload/readback does not establish hardware compatibility.
+The [APP source](https://github.com/hello-myj/aster-apps/tree/e4723e56fdd49f1e806531fdf53968759db074d1) uses ABI 4.7. The migration rebuilt Store, TouchTest, Xiangqi, HiFiPlayer and PAL from source. Both PAL targets use 0.13.2. The other target variants requiring a toolchain update were recompiled from their verified WASM payloads with the corresponding SDK 4.7 compiler. Already current packages kept their bytes and versions. The GitHub mirror used a separate build for the Store and TouchTest.
 
 ## Early public snapshots (2026-11-13 to 2026-11-15)
 
@@ -173,24 +204,6 @@ The [OBS descriptor](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/ast
 
 ### Historical 0.3.5 verification
 
-Keep an intact local copy of the previous immutable snapshot including its SHA256SUMS. These instructions describe the previous release. Use the SDK 4.7.0 procedure above for current builds. Check out the matching SDK, firmware and applications next to this repository.
-
-1. Build the two Store variants with `AppStore/tools/build.py --sdk <4.5.0-sdk> --target <riscv-or-xtensa>` and Xiangqi with that compatible SDK. Use the new Store's default OBS URL. For this publication, `tools/refresh-store-metadata.py` in aster-apps repacks the five pinned original packages. Keep all unchanged game packages and their matching resources.
-2. From aster-apps, prepare game assets per project, then run `python tools/build-store-variants.py` with SDK 4.7. The script accepts `ASTER_WAMRC_RISCV` and `ASTER_WAMRC_XTENSA`. Check the manifest, icon, supported boards, AOT and resource hashes.
-3. From this repository, use the commands below. Set `STORE_DIST` to the compatible Store dist directory containing both target directories. Set `ASTER_SIM_ROOT` to the simulator 1.2.0 source with Node dependencies installed. For a new publication revise the test expectations, program IDs and previous versions as appropriate.
-
-```sh
-python ../aster-apps/tools/prepare-publication.py --catalog publication.json --skip-build \
-  --store-dist "$STORE_DIST" --resource-version 1.2.1 --origin https://aster-releases.obs.cn-south-1.myhuaweicloud.com \
-  --tag "$TAG" --output "build/$TAG"
-python tools/market_views.py "build/$TAG" "build/$PREVIOUS"
-node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" local
-python tools/publish_market.py stage "build/$TAG" "build/$PREVIOUS" --credentials-file "$OBS_CSV"
-node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" stage
-python tools/publish_market.py activate "build/$TAG" "build/$PREVIOUS" --credentials-file "$OBS_CSV"
-node tools/test-store-flows.cjs "build/$PREVIOUS" "build/$TAG" live
-```
-
-Include corresponding sources and notices before staging and refresh SHA256SUMS if any file changes. Stage copies unchanged objects on OBS and verifies each published file anonymously before writing the completion marker. Check the staged channel before activation. Activation checks the root still matches the previous snapshot. Keep the prior snapshot for rollback.
+The 0.3.5 build used the SDK 4.5.0 Store toolchain, five pinned application packages from `tools/refresh-store-metadata.py` and the SDK 4.7.0 variants produced by `tools/build-store-variants.py`. Tests used simulator 1.2.0 with the application IDs and version expectations for that release. The historical transition compared the preceding immutable snapshot and exercised local, staged and live Store flows. These inputs and test cases are specific to the archived release.
 
 The three board profiles passed old-client, old-ABI, Store self-update, pagination, update and new-install tests against the public source. The tests use real Store WASM and simulated devices. On P4C5, a temporary build with automated taps used the Store download and install paths for Reader 0.1.8 and TouchTest 1.0.1 to 1.0.2. The test app was uninstalled. Store 0.3.5 was installed over serial and the three installed applications were started using AOT. S3 and FAKE POD checks were simulated.

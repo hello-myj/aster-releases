@@ -1,5 +1,6 @@
 """Publish one immutable market snapshot, then advance the checked channel separately."""
 import argparse
+import json
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +13,7 @@ BUCKET = 'aster-releases'
 ORIGIN = 'https://aster-releases.obs.cn-south-1.myhuaweicloud.com'
 REPOSITORY = 'hello-myj/aster-releases'
 SOURCE = 'aster-source.json'
+CHANNEL = 'aster-source-v5.json'
 
 
 def retry(fn):
@@ -28,21 +30,36 @@ def snapshot_hashes(folder):
     return {k: v for v, k in (s.split('  ') for s in (folder/'SHA256SUMS').read_text().splitlines())}
 
 
-def publish(client, folder, old, phase):
+def publish(client, folder, old, phase, *, first=False):
     sdk = sdk_tools()
     for tree in [old, folder]:
         sdk.validate_export(tree, REPOSITORY, tree.name, ORIGIN)
     check_market(folder)
+    if phase not in ('stage', 'activate'):
+        raise ValueError('Unknown publication phase')
+    if sdk.source_urls(REPOSITORY, folder.name, ORIGIN)[1] != ORIGIN + '/' + CHANNEL:
+        raise ValueError('Expected the independent ABI 5 channel')
+    prior_plans = list(old.glob('setup-*-riscv.json')) + list(old.glob('setup-*-xtensa.json'))
+    expected_root = ORIGIN + '/' + (SOURCE if first else CHANNEL)
+    if not prior_plans or any(json.loads(p.read_bytes())['market_url'] != expected_root
+                              for p in prior_plans):
+        raise ValueError('Previous snapshot belongs to a different channel')
     if folder.name == old.name:
         raise ValueError('Choose a fresh immutable destination')
     prefix = f'releases/{folder.name}/'
     old_prefix = f'releases/{old.name}/'
     before = (old / SOURCE).read_bytes()
-    def guard():
-        req = Request(ORIGIN + '/' + SOURCE, headers={'Cache-Control': 'no-cache'})
+    def check_previous():
+        req = Request(expected_root, headers={'Cache-Control': 'no-cache'})
         with urlopen(req, timeout=30) as response:
             if response.read() != before:
                 raise ValueError('Public channel moved')
+    def guard():
+        check_previous()
+        # Bootstrap the separate key exactly once. An anonymous GET can
+        # return 403 on a missing object, so require authenticated HEAD 404.
+        if first and client.getObjectMetadata(BUCKET, CHANNEL).status != 404:
+            raise ValueError('ABI 5 channel already exists or cannot be checked')
     guard()
     def verify(name):
         retry(lambda: verify_public(ORIGIN + '/' + prefix + name, folder / name))
@@ -56,9 +73,11 @@ def publish(client, folder, old, phase):
         verify(SOURCE)
         verify('SHA256SUMS')
         guard()
-        check(client.putFile(BUCKET, SOURCE, str(folder / SOURCE)))
-        retry(lambda: verify_public(ORIGIN + '/' + SOURCE, folder / SOURCE))
-        print('Activated', folder.name)
+        check(client.putFile(BUCKET, CHANNEL, str(folder / SOURCE)))
+        retry(lambda: verify_public(ORIGIN + '/' + CHANNEL, folder / SOURCE))
+        if first:
+            check_previous()
+        print('Activated', folder.name, CHANNEL)
         return
     if retry(lambda: status(SOURCE)) != 404:
         raise ValueError('Release already marked complete')
@@ -87,6 +106,8 @@ if __name__ == '__main__':
     parser.add_argument('folder', type=Path)
     parser.add_argument('previous', type=Path)
     parser.add_argument('--credentials-file', type=Path)
+    parser.add_argument('--first', action='store_true',
+                        help='Initialize a missing ABI 5 channel using the older snapshot as a read-only reference')
     args = parser.parse_args()
     logging.disable(logging.CRITICAL)
     release_manifest(sdk_root())
@@ -97,7 +118,7 @@ if __name__ == '__main__':
         client = ObsClient(access_key_id=ak, secret_access_key=sk, ssl_verify=certifi.where(),
                            server='https://obs.cn-south-1.myhuaweicloud.com')
         try:
-            publish(client, args.folder, args.previous, args.phase)
+            publish(client, args.folder, args.previous, args.phase, first=args.first)
         finally:
             client.close()
     except Exception as exc:

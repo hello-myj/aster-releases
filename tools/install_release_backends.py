@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import shutil
 import tarfile
@@ -16,14 +17,17 @@ def check_contract(api):
     imports = {name for name in api['imports']['env'] if name.startswith('aster_')}
     if (api['abi'] != ABI or imports != DOMAINS or set(api.get('domains', {})) != DOMAINS
             or api.get('signatures') != {name: '(iiiiii)i' for name in DOMAINS}):
-        raise ValueError(f'Expected the six service domains of SDK {ABI}')
+        raise ValueError(f'Expected the six service domains of ABI {ABI}')
 
 
 def release_manifest(sdk):
     """A local contract alone is insufficient for publishing or downloading compilers."""
     release = json.loads((sdk / 'release/manifest.json').read_bytes())
-    if release['abi'] != ABI or release['tag'] != 'sdk-v' + ABI:
-        raise ValueError(f'Expected a published SDK {ABI} release manifest')
+    version = release.get('sdk_version', ABI)
+    if (release['abi'] != ABI or not isinstance(version, str)
+            or not re.fullmatch(re.escape(ABI.rsplit('.', 1)[0]) + r'\.(?:0|[1-9][0-9]*)', version)
+            or release['tag'] != 'sdk-v' + version):
+        raise ValueError(f'Expected a published SDK release manifest for ABI {ABI}')
     check_contract(json.loads((sdk / 'contract/api.json').read_bytes()))
     return release
 

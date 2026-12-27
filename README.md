@@ -1,117 +1,51 @@
 # Aster public distribution
 
-Free, anonymous device downloads for the Aster firmware and application ecosystem.
-Source code remains in `hello-myj/aster-firmware`, `aster-sdk` and `aster-apps`.
-This repository contains publishing automation and documentation, not a running backend.
+Aster devices download the Store, system fonts and compatible applications from public OBS snapshots. Downloads require no account. This repository contains the release tools and publication lists.
 
-First boot installs the board-specific Store and shared fonts. Applications such as Aster Music have their own versions and compatibility rules. Developers can install their own builds directly over serial using the [SDK](https://github.com/hello-myj/aster-sdk).
+## Choose the device channel
 
-Device source URL:
+| Firmware ABI | Public source | Store | Current snapshot |
+| --- | --- | --- | --- |
+| 5.0 | [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json) | 0.3.11 | [obs-abi5-20261227-party](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/SHA256SUMS) |
+| 4.7 | [aster-source.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source.json) | 0.3.6 | [obs-20261220-impact](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-impact/SHA256SUMS) |
 
-```text
-https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source.json
-```
+**Keep ABI 4 devices on their existing source.** The ABI 5 launch left the previous channel unchanged. A Store or application built for a different ABI major version requires a matching firmware and package.
 
-The OBS channel is published with this repository's `tools/obs_distribution.py`.
-Credentials stay outside repositories. All immutable release files are uploaded
-and anonymously read back with SHA256 verification before the root channel entry
-is switched. See `docs/obs-distribution.md` for local export/publication.
-The GitHub workflow below remains a separate mirror and is not automatically
-synchronized to OBS. Its channel is still available at
-`https://github.com/hello-myj/aster-releases/releases/latest/download/aster-source.json`.
+- **New ABI 5 installation.** The matching firmware uses the ABI 5 source for resource setup. Setup installs the board-specific Store and ten shared fonts. A healthy installation can skip setup. Some firmware builds also allow startup without the Store.
+- **Existing ABI 5 installation.** Store 0.3.11 recognizes the exact old factory URL and uses the new channel. Custom catalog URLs remain in effect. The Store checks its own updates against the built-in official channel.
+- **Earlier ABI 5 Store.** In 0.3.10, changing the catalog URL can restore browsing, but the updater still uses the old address. Install the matching 0.3.11 package over serial or run [resource setup](docs/obs-distribution.md#device-setup-and-upgrades) on ABI 5 firmware. A firmware update alone can leave the installed Store unchanged.
 
-Each immutable release contains the full SD fonts, matching RISC-V/Xtensa Store
-packages, the selected application catalog, icons and independent resource files.
-SHA256SUMS lists the assets. The source descriptor pins metadata/downloads to one
-release so an update cannot mix pages or switch resource versions mid-install.
-Public assets contain no Wi-Fi credentials, personal tokens or device identifiers.
+## ABI 5 catalog
 
-## ABI 5.0.0 preview
+The multiplayer release on 2026-12-27 contains [13 application projects](publication-abi5.json). The Store is installed separately. The counts below are for each board’s full capability view. Devices with fewer available features can see a smaller catalog.
 
-Use a local SDK checkout with the six service domains in `contract/api.json`.
-The following checks run offline. Set `ASTER_SDK` if the SDK is outside `../aster-sdk`.
+| Device | CPU | Apps | Projects |
+| --- | --- | ---: | --- |
+| OSPTEK P4C5 | RISC-V | 12 | NovelReader, TouchTest, Xiangqi, GoldMinerParty, Files, GraphicsBench, HiFiPlayer, Keyboard, NES, Notes, VoiceRecorder, Video |
+| FAKE POD NANO PRO | RISC-V | 4 | NovelReader, TouchTest, HiFiPlayer, VoiceRecorder |
+| LCKFB ESP32-S3 | Xtensa | 4 | TouchTest, Xiangqi, GoldMinerParty, Camera |
 
-```sh
-python -m unittest discover -s tests -v
-python tools/market_views.py "$P4_PACKAGES" --verify-packages riscv
-python tools/market_views.py "$XTENSA_PACKAGES" --verify-packages xtensa
-python tools/market_views.py "$EXPORTED_SNAPSHOT" --verify-only
-```
+[Application source archive](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/aster-apps-abi5-source.zip) · [Licenses and notices](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/LICENSES.txt) · [Checksums](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/SHA256SUMS)
 
-Package checks read every `.ast` directly in the specified directory. Snapshot
-checks require all three board profiles. Both check WASM imports and signatures,
-native targets and the RV32 private-memory watchdog profile. Snapshot verification
-also checks the permissions displayed in every catalog view against each package,
-including IPC and input method access. The SDK checks application handler declarations.
+### GoldMinerParty 0.2.4
 
-### Offline upgrade checks
-
-For an ABI migration that rebuilds every app, compare the source manifests in the
-application checkout and the separate bootstrap Store with a local copy of the
-previous complete OBS snapshot. Use the original snapshot directory name. The
-first two commands below expect every selected version to advance. They print
-one JSON report listing all conflicts and exit with status 1 if any are found.
+P4C5 and LCKFB users can play locally or start a two-player game on one screen. For two to four devices, download the [room server](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-party/aster-goldminer-party-room-0.2.4.zip), unzip it on a computer and run the following commands with Node.js 22 or later on a trusted LAN.
 
 ```sh
-python tools/version_preflight.py "$PREVIOUS" --apps "$APPS"
-python tools/version_preflight.py "$PREVIOUS" --apps "$APPS" --packages "$PACKAGES" --installed "$INVENTORY"
-python tools/market_views.py "$EXPORTED_SNAPSHOT" "$PREVIOUS" --check-only
+npm --prefix server ci
+node server/index.cjs
 ```
 
-`--packages` is optional. The current project's `store.toml` variants,
-`app.toml` board restrictions and the channel's board, CPU and screen
-profiles determine which native packages are required, including for first
-releases. The Store needs every CPU in the channel. Multiple boards may use
-one `<root>/<target>/<id>.ast`. Missing native packages, incompatible board
-restrictions and projects with no matching native variant fail the check.
-Simulator-only variants are excluded. The previous snapshot supplies version
-floors, and each package must match the ABI, AOT, ID and candidate version.
-`--installed` is an optional local JSON map of app IDs to versions, also
-accepted under an `apps` key. A board with a newer private build must keep
-that build and its data. For example, a public 0.1.3 upgrade from 0.1.2
-cannot replace a local 0.2.3. Do not relabel an older source line to clear
-this check.
+Enter the computer’s LAN address in the game. The default WebSocket port is 17881. See [the Chinese play and build guide](https://github.com/hello-myj/aster-apps/tree/e9312e3350edb7de87c9711b0ecaf070e2fdd3b3/GoldMinerParty) for controls, settings, source materials and third-party notices.
 
-The last command verifies the actual export without rewriting its files.
-It applies the same removal, font and upgrade rules as catalog generation.
-An unchanged release may keep its version. A different application release,
-changed package or resource descriptors under a reused release ID, or a
-different Store package requires a newer version. Comparison uses numeric
-version components, so `1.2` and `1.2.0` are equal. The bootstrap Store
-version comes from the package itself, independently of the font version.
+## Develop and verify
 
-The GitHub workflow still pins the last published SDK. Its release manifest
-fails the 5.0.0 gate, as does the OBS publisher with that SDK. Before publishing,
-pin the verified SDK release commit with the Linux archive digest and both
-compiler hashes. Use reachable matching firmware and application commits,
-increment Store and changed app versions, and rebuild all targets. Validate
-the export and P4C5 installation before switching any channel. An earlier
-snapshot supplies inventory and fonts for comparison only. The Store update
-tests need two ABI 5.0 snapshots with different versions.
+[SDK 5.0.2](https://github.com/hello-myj/aster-sdk/releases/tag/sdk-v5.0.2) includes the updated developer skill, offline manuals and firmware download commands for Linux x64 and Windows x64. Both hosts build RISC-V and Xtensa AOT applications. [Firmware 5.0.0](https://github.com/hello-myj/aster-firmware/releases/tag/firmware-v5.0.0) includes three full images and two offline SD packages. The [simulator source](https://github.com/hello-myj/aster-sim) can be used via `ASTER_SIM_ROOT`.
 
-## Published channel
+Check the [SDK source and publication manifest](https://github.com/hello-myj/aster-sdk/tree/73c23f20cf38bfc7c9f569c8859925eea36216f7), [application source](https://github.com/hello-myj/aster-apps/tree/e9312e3350edb7de87c9711b0ecaf070e2fdd3b3) and [firmware source](https://github.com/hello-myj/aster-firmware/tree/9436c7bde8653f774e16e2a34909bf4ba26dce5c). See the [OBS guide](docs/obs-distribution.md) for offline verification, version checks, staging and activation.
 
-The GitHub mirror builds Store and TouchTest, verifies both architectures and
-uploads a draft before switching the latest release. Failed builds leave the
-previous release available. Reruns use fresh tags. Only the separate OBS
-activation command switches the device channel.
+## Previous releases
 
-[publication.json](publication.json) selects 16 applications for the OBS market. The [December 20 release](docs/obs-distribution.md#store-036-and-sdk-470) installs Store 0.3.6 separately. With the 4.7 firmware and Store 0.3.6, the full catalogs are:
+[publication.json](publication.json) records the ABI 4.7 selection of 16 projects. Its full catalogs contained 16 apps on P4C5, 7 on LCKFB and 5 on FAKE POD. The [release history](docs/obs-distribution.md#store-036-and-sdk-470) preserves the earlier snapshots and verification notes.
 
-| Device | Apps | Included |
-| --- | ---: | --- |
-| OSPTEK P4C5 | 16 | All projects in the publication list |
-| LCKFB ESP32-S3 | 7 | TouchTest, GoldMiner, GoldMinerParty, OutRun, PixelWheels, PAL, Xiangqi |
-| FAKE POD NANO PRO | 5 | TouchTest, HiFiPlayer, NovelReader, VoiceRecorder, TidalRecords |
-
-The current Store and applications require firmware ABI 4.7. Upgrade firmware first. On firmware 4.7, open Settings in Store 0.3.4 or 0.3.5 and check for Store updates. Updating firmware alone does not replace an installed Store.
-
-For OBS use the staged [market instructions](docs/obs-distribution.md#store-036-and-sdk-470). The separate GitHub mirror workflow publishes only TouchTest. Its 1,000-asset limit is below the size of this market snapshot.
-
-## Limits and licensing
-
-A GitHub release currently exports at most 1,000 assets, each below 2 GiB. Large game
-resource trees may need a future bundled-resource format or separate channels.
-The current channel publishes system fonts, Store and the compatible apps listed above. Font notices
-and project licenses remain in their source repositories; retain those licenses
-when redistributing downloaded files. GitHub hosting terms also apply.
+Pushes and pull requests run [read-only catalog checks](.github/workflows/check.yml). The [manually triggered GitHub mirror workflow](.github/workflows/publish.yml) is a separate historical build for the Store and TouchTest. It retains an older SDK pin and does not synchronize either OBS channel. Use the device source for the installed firmware ABI.

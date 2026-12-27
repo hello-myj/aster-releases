@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "apps": [
+    "TouchTest",
+    "GraphicsBench",
+    "Files",
+    "Notes",
+    "Keyboard",
+    "NovelReader",
+    "HiFiPlayer",
+    "VoiceRecorder",
+    "Xiangqi",
+    "NES",
+    "Video",
+    "Camera",
+    "GoldMinerParty"
+  ]
+}
