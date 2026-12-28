@@ -6,7 +6,7 @@ const sim = path.resolve(process.env.ASTER_SIM_ROOT || '../aster-sim');
 const {Host} = require(path.join(sim,'src/host'));
 const {loadPackage} = require(path.join(sim,'src/package'));
 const {MemoryFS} = require(path.join(sim,'src/memory-fs'));
-const [oldDir, folder, mode] = process.argv.slice(2);
+const [oldDir, folder, mode, boardName, appId] = process.argv.slice(2);
 assert(['local','stage','live'].includes(mode));
 const read = p => JSON.parse(fs.readFileSync(p));
 const channel = read('../aster-firmware/config/distribution.json').source_url;
@@ -68,9 +68,9 @@ async function test(profile,action){
   const previous=action==='self';
   const list=catalog(folder,id,'v50-');
   const s3=target==='xtensa';
-  const want=action==='add'?(s3?'aster.goldminer.party':'aster.reader'):'aster.touchtest';
+  const want=appId || (action==='add'?(s3?'aster.goldminer.party':'aster.reader'):'aster.touchtest');
   const index=list.findIndex(i=>i.id===want);
-  assert(index>=0&&index<3);
+  assert(index>=0&&index<(s3?3:4),want+' must be visible on the first screen');
   const installed=[previous?old:recent];
   if(action==='update')installed.push(program(oldDir,catalog(oldDir,id,'v50-').find(i=>i.id===want)));
   const host=new Host(installed[0],{width,height,network:true,networkCA:'../aster-firmware/config/certificates/roots.pem',storageBytes:128<<20,
@@ -84,7 +84,7 @@ async function test(profile,action){
     if(v===channel||v.startsWith(web+'/')){
       requests.push(v.split('/').pop());
       if(mode==='stage' && v===channel)return web+'/aster-source.json';
-      if(mode==='local')return 'http://127.0.0.1:'+server.address().port+'/'+v.split('/').pop();
+      if(mode==='local')return 'http://127.0.0.1:'+server.address().port+'/'+(v===channel?'aster-source.json':v.split('/').pop());
     }
     return v;
   };
@@ -110,6 +110,8 @@ async function test(profile,action){
           await until(host,()=>logged('STORE page current='+j+' total='+count));
         }
       }else{
+        // Wait for the selected row to finish loading before simulating a tap.
+        if(list[index].icon)await until(host,()=>logged('STORE icon ready id='+want));
         const prior=installed.find(x=>x.manifest.id===want);
         assert(logged('STORE version id='+want+' local='+(prior?prior.manifest.version:'none')+' remote='+list[index].version+' state='+(prior?'1':'0')),JSON.stringify(host.logs.slice(-12)));
         tap(host,width-48,s3?98+index*56:136+index*72);
@@ -117,16 +119,19 @@ async function test(profile,action){
         host.stop();host.completeInstall();
         const result=installed.find(p=>p.manifest.id===want);
         assert.equal(result?.manifest.version,list[index].version);
-        if(want==='aster.goldminer.party')assert(result.assets.has('assets/game.gma'));
+        if(want==='aster.goldminer.party'){
+          assert(result.assets.has('assets/game.gma'));
+          assert.equal(result.assets.size,list[index].file_count-1);
+        }
       }
     }
     console.log('PASS',mode,board,action,requests.length,'requests');
   }catch(error){console.error(board,action,requests.slice(-4));throw error;}finally{host.stop();}
 }
 (async()=>{
-  if(mode==='local' && process.argv[5])await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  if(mode==='local' && boardName)await new Promise(r=>server.listen(0,'127.0.0.1',r));
   // A simulator process shares a single TLS slot. Keep boards isolated.
-  if(!process.argv[5]){
+  if(!boardName){
     const {fork}=require('node:child_process');
     await Promise.all(['osptek-p4','fakepod-s31','lckfb-s3'].map(name=>new Promise((resolve,reject)=>{
       const worker=fork(__filename,[oldDir,folder,mode,name]);
@@ -135,7 +140,7 @@ async function test(profile,action){
     })));
     return;
   }
-  const board=read('../aster-sdk/hardware/'+process.argv[5]+'.json');
-  for(const action of ['self','browse','update','add'])
+  const board=read('../aster-sdk/hardware/'+boardName+'.json');
+  for(const action of appId?['update','add']:['self','browse','update','add'])
     await test(board,action);
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

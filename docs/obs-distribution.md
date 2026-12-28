@@ -4,9 +4,9 @@
 
 The official bucket has two independent entry points. Each descriptor pins one immutable release under `releases/<tag>/`. The descriptor **inside** that release is always named `aster-source.json`.
 
-| Device ABI | Mutable entry | Snapshot on 2026-12-27 |
+| Device ABI | Mutable entry | Snapshot on 2026-12-28 |
 | --- | --- | --- |
-| 5.0 | [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json) | [obs-abi5-20261227-postaldrift](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261227-postaldrift/aster-source.json) |
+| 5.0 | [aster-source-v5.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source-v5.json) | [obs-abi5-20261228-party026](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261228-party026/aster-source.json) |
 | 4.7 | [aster-source.json](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/aster-source.json) | [obs-20261220-impact](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-20261220-impact/aster-source.json) |
 
 Both firmware generations request `setup-<board>-<target>.json` under the selected base URL. That request has no ABI parameter. Firmware checks the ABI after reading the plan, so replacing the older root would break setup for older devices. Catalog capability views take effect later, inside the Store.
@@ -26,6 +26,28 @@ aster sys setup-source https://aster-releases.obs.cn-south-1.myhuaweicloud.com/a
 ```
 
 Keep ABI 4 devices on the original channel. Cross-major migration requires matching firmware, Store and rebuilt applications.
+
+## GoldMinerParty direct play on 2026-12-28
+
+[obs-abi5-20261228-party026](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261228-party026/SHA256SUMS) updates only [GoldMinerParty](https://github.com/hello-myj/aster-apps/tree/37188671204f9bb407aaa25fb536acb6d3607acc/GoldMinerParty) from 0.2.4 to 0.2.6. Both targets use SDK 5.0.3. The board catalogs still contain 13, 4 and 4 apps for P4C5, LCKFB S3 and FAKE POD S31 respectively. Setup plans, Store 0.3.11, fonts, the optional WebSocket room server and the ABI 4 channel are unchanged.
+
+| Board | Program | Unchanged resources | Complete Store install |
+| --- | ---: | ---: | ---: |
+| P4C5 | 665,116 bytes | 17 files | 6,865,112 bytes |
+| LCKFB S3 | 503,052 bytes | 16 files | 4,077,370 bytes |
+
+The Store may reuse verified resources on a supported upgrade. Update the host and guests together for smoother direct play. P4C5 requires the [UDP fix](https://github.com/hello-myj/aster-firmware/blob/31aeac5719b087953a4e779c117fa9da2070d0aa/systems/espidf/components/aster_transport/port.c) after firmware 5.0.1. The [source archive](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261228-party026/aster-apps-abi5-source.zip) and [notices](https://aster-releases.obs.cn-south-1.myhuaweicloud.com/releases/obs-abi5-20261228-party026/LICENSES.txt) accompany the programs.
+
+The 198-object snapshot has descriptor SHA256 `85371a7b0b4df172b791eb4364f74cc99c899e46df35f6707145b2558fabd1a4`. The SHA256 of `SHA256SUMS` is `1e07f40bdbc2bdc2fb71b97526b9258d0fa57e2391632b0751466906a199ad1c`.
+
+To replay the actual Store WASM with simulated hardware, run these commands from the repository root with the two verified snapshots. The optional board and application arguments select first-screen update and fresh install checks. Replace `local` with `stage` to test the uploaded snapshot or `live` to follow the official ABI 5 entry after activation.
+
+```sh
+old=build/market-abi5-ready/obs-abi5-20261227-postaldrift
+new=build/market-abi5-ready/obs-abi5-20261228-party026
+node tools/test-store-flows.cjs "$old" "$new" local osptek-p4 aster.goldminer.party
+node tools/test-store-flows.cjs "$old" "$new" local lckfb-s3 aster.goldminer.party
+```
 
 ## Postal Drift release on 2026-12-27
 
